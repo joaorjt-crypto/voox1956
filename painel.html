@@ -925,7 +925,7 @@ html[data-theme] .cf-nomeinp:focus{background:var(--card-2);border-color:var(--p
     <button class="navbtn" data-p="pos" onclick="nav('pos')"><span class="side-ico">♡</span><span class="lbl">Pós-atendimento</span><span class="cnt" id="cntPos" style="display:none">0</span></button>
     <button class="navbtn" data-p="reativ" onclick="nav('reativ')"><span class="side-ico">↺</span><span class="lbl">Reativação</span><span class="cnt" id="cntReativ" style="display:none">0</span></button>
     <button class="navbtn" data-p="retorno" onclick="nav('retorno')"><span class="side-ico">⟳</span><span class="lbl">Hora de voltar</span><span class="cnt" id="cntRet" style="display:none">0</span></button>
-    <button class="navbtn" data-p="exprof" onclick="nav('exprof')"><span class="side-ico">⇠</span><span class="lbl">Clientes de quem saiu</span><span class="cnt" id="cntEx" style="display:none">0</span></button>
+    <button class="navbtn gestao-only" data-p="exprof" onclick="nav('exprof')"><span class="side-ico">⇠</span><span class="lbl">Clientes de quem saiu</span><span class="cnt" id="cntEx" style="display:none">0</span></button>
     <button class="navbtn" data-p="oport" onclick="nav('oport')"><span class="side-ico">✦</span><span class="lbl">Oportunidades</span></button>
     <button class="navbtn" data-p="aniv" onclick="nav('aniv')"><span class="side-ico">✿</span><span class="lbl">Aniversariantes</span><span class="cnt" id="cntAniv" style="display:none">0</span></button>
     <button class="navbtn" data-p="pac" onclick="nav('pac')"><span class="side-ico">▤</span><span class="lbl">Pacotes</span><span class="cnt" id="cntPac" style="display:none">0</span></button>
@@ -1251,7 +1251,7 @@ function assinar(){
   assinarCupons();
   assinarVip();
   assinarFila();
-  assinarExProf();
+  if(podePainel()) assinarExProf();
   unsubs.push(db.collection('voox_config').doc('ciclos').onSnapshot(function(snap){ CICLOS={}; ((snap.exists&&snap.data().itens)||[]).forEach(function(x){ CICLOS[x.s]=x.d; }); renderRetorno(); }, function(){}));
   unsubs.push(db.collection('voox_ofertas').limit(5000).onSnapshot(function(snap){ OFER={}; snap.forEach(function(d){ OFER[d.id]=d.data(); }); reOfertaTudo(); }, function(err){ console.warn('ofertas:', err.code||err.message); }));
   unsubs.push(db.collection('voox_pacotes').limit(3000).onSnapshot(function(snap){ setPac(snap); renderPac(); if(viewAtual==='conf') renderConfirm(); if(FICHA.nome) renderFicha(); }, function(err){ var el=document.getElementById('page-pac'); if(el) el.innerHTML='<div class="card empty">Sem permissão para ler os pacotes ('+esc(err.code||err.message)+'). Publique as regras novas do Firestore.</div>'; }));
@@ -1472,7 +1472,7 @@ var TITULOS = {
   lanc:   ['Lançamentos', 'Entradas e saídas do Caixa, Bradesco e Banrisul'],
   cgs:    ['Contas gerenciais', 'Categorias de despesa e receita e saldo inicial das contas']
 };
-var SO_GESTAO = {base:1, metas:1, semana:1, acessos:1, painel:1, vendas:1, prof:1, agenda:1, cli:1, serv:1, pagar:1, com:1, marg:1, conc:1, sat:1, fin:1, lanc:1, cgs:1};
+var SO_GESTAO = {exprof:1, base:1, metas:1, semana:1, acessos:1, painel:1, vendas:1, prof:1, agenda:1, cli:1, serv:1, pagar:1, com:1, marg:1, conc:1, sat:1, fin:1, lanc:1, cgs:1};
 function renderAtual(){ if(viewAtual==='painel') renderPainel(); if(viewAtual==='prof') renderProf(); if(viewAtual==='agenda') renderAgenda(); if(viewAtual==='com') renderCom(); if(viewAtual==='conc') renderConc(); }
 
 function aplicarUI(){
@@ -4330,7 +4330,6 @@ function renderGuia(){
    +'<li><b>Horários vagos</b>: chamar quem está na fila e as clientes sugeridas para os buracos de hoje e amanhã.</li>'
    +'<li><b>Pós-atendimento</b> (fim da tarde): mandar a mensagem de avaliação para quem foi atendida hoje.</li>'
    +'<li><b>Aniversariantes</b>: mandar parabéns com o código de desconto.</li>'
-   +'<li><b>Clientes de quem saiu</b>: enquanto tiver gente em "Não voltaram", comece por elas.</li>'
    +'<li><b>Reativação</b> e <b>Hora de voltar</b>: 20 a 30 contatos por dia, não mais (protege o número do WhatsApp).</li>'
    +'<li><b>Clientes VIP</b>: olhar quem está sumindo, agrados a entregar e boas-vindas de novas Ouro.</li>'
    +'<li><b>Tablet</b>: oferecer a pesquisa de satisfação para as clientes durante o atendimento.</li></ol>'
@@ -4345,7 +4344,6 @@ function renderGuia(){
     ['Pós-atendimento','Quem foi atendida','Mandar o link de avaliação'],
     ['Reativação','Clientes que vinham e pararam (24 meses)','Escolher o período em "Sem vir há"; WhatsApp com código de desconto; Descartar quem não quer contato'],
     ['Hora de voltar','Clientes chegando no tempo de repetir o serviço','WhatsApp lembrando do serviço'],
-    ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa e se já voltaram (com quem)','Chamar primeiro as de "Não voltaram" (VIP e quem vinha mais: de preferência por ligação). A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Na recepção, oferecer o serviço para quem veio só para outro'],
     ['Oportunidades','Serviços que a cliente ainda não faz','Oferecer por WhatsApp ou na recepção'],
     ['Aniversariantes','Aniversariantes da semana','WhatsApp de parabéns com código (VIP ganha desconto maior)'],
     ['Clientes VIP','As clientes Ouro e o ranking do mês','Ver quem está sumindo; marcar Agrado entregue; mandar Boas-vindas'],
@@ -4363,6 +4361,7 @@ function renderGuia(){
 
   if(gest){
     h+='<h2 id="g5">Para a gestão</h2><p>Estas telas só aparecem para admin e gerente. A recepção nunca vê valores.</p>'+tab(['Tela','O que mostra'],[
+      ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa (Itamar, Gisele, Carliana): quantas mantivemos, com quem voltaram e quem ainda não voltou. A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Por enquanto só gestão vê'],
       ['Painel','Faturamento, ticket, comparação com o ano passado e a Previsão pela agenda: % da agenda preenchida na semana passada, nesta e nas próximas, por semana, mês e profissional'],
       ['Resumo da semana','A semana numa página, para olhar toda segunda'],
       ['Contatos da recepção','Quantas vezes cada campanha foi usada, por quem, com quais clientes e quantas agendaram depois. Tem Excel'],
@@ -5719,7 +5718,7 @@ var NIVEIS = [
 var CFG_ABAS = [
   {g:'Gestão', gestao:true, abas:[['painel','Painel'],['semana','Resumo da semana'],['envios','Contatos da recepção'],['prof','Profissionais'],['metas','Metas da equipe'],['agenda','Agenda'],['serv','Serviços feitos'],['sat','Satisfação'],['vendas','Mês a mês']]},
   {g:'Financeiro', gestao:true, fin:true, abas:[['fin','Dashboard'],['lanc','Lançamentos'],['pagar','Contas a pagar'],['com','Comissões'],['marg','Margem por serviço'],['conc','Conferência Zelo'],['cgs','Contas gerenciais']]},
-  {g:'Clientes', abas:[['cli','Clientes',1],['base','Base de clientes',1],['conf','Confirmações'],['falt','Faltosas'],['fila','Fila de espera'],['vagas','Horários vagos'],['pos','Pós-atendimento'],['reativ','Reativação'],['retorno','Hora de voltar'],['exprof','Clientes de quem saiu'],['oport','Oportunidades'],['aniv','Aniversariantes'],['pac','Pacotes'],['indic','Indique uma amiga'],['vip','Clientes VIP'],['cupom','Códigos de desconto']]}
+  {g:'Clientes', abas:[['cli','Clientes',1],['base','Base de clientes',1],['conf','Confirmações'],['falt','Faltosas'],['fila','Fila de espera'],['vagas','Horários vagos'],['pos','Pós-atendimento'],['reativ','Reativação'],['retorno','Hora de voltar'],['exprof','Clientes de quem saiu',1],['oport','Oportunidades'],['aniv','Aniversariantes'],['pac','Pacotes'],['indic','Indique uma amiga'],['vip','Clientes VIP'],['cupom','Códigos de desconto']]}
 ];
 var FIN_ABAS = {}; CFG_ABAS[1].abas.forEach(function(a){ FIN_ABAS[a[0]]=1; });
 function nivelNome(n){ var x=NIVEIS.filter(function(v){ return v[0]===n; })[0]; return x?x[1]:'—'; }
