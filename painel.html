@@ -4345,7 +4345,7 @@ function renderGuia(){
     ['Pós-atendimento','Quem foi atendida','Mandar o link de avaliação'],
     ['Reativação','Clientes que vinham e pararam (24 meses)','Escolher o período em "Sem vir há"; WhatsApp com código de desconto; Descartar quem não quer contato'],
     ['Hora de voltar','Clientes chegando no tempo de repetir o serviço','WhatsApp lembrando do serviço'],
-    ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa e se já voltaram (com quem)','Chamar primeiro as de "Não voltaram", apresentando quem atende agora; na recepção, oferecer o serviço para quem veio só para outro'],
+    ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa e se já voltaram (com quem)','Chamar primeiro as de "Não voltaram" (VIP e quem vinha mais: de preferência por ligação). A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Na recepção, oferecer o serviço para quem veio só para outro'],
     ['Oportunidades','Serviços que a cliente ainda não faz','Oferecer por WhatsApp ou na recepção'],
     ['Aniversariantes','Aniversariantes da semana','WhatsApp de parabéns com código (VIP ganha desconto maior)'],
     ['Clientes VIP','As clientes Ouro e o ranking do mês','Ver quem está sumindo; marcar Agrado entregue; mandar Boas-vindas'],
@@ -4570,7 +4570,7 @@ function hojeAgenda(){
 // voox_config/exprof {itens:[{p:'ITAMAR', nova:'o Vladimir'}]}  (gestão)
 var EXP={L:[], profs:[], ok:false, ctrl:{}, f:'nao', p:'', q:''};
 var EXP_ST={nao:['Não voltou','var(--red)','p-bad'], outro:['Veio para outro serviço','var(--amber)','p-warn'], marcada:['Tem horário marcado','var(--blue)','p-blue'], voltou:['Voltou','var(--green)','p-ok']};
-MSG_PADRAO.textoExProf='Oi, {nome}! Aqui é da Voox 1956 💛 Queria te contar que {ex} não faz mais parte da nossa equipe, mas a gente quer muito continuar cuidando de você. {nova} tem horários para {servico} nos próximos dias — quer que eu reserve um pra você? Na próxima visita, use o código {codigo} e ganhe {desconto} (válido até {validade}).';
+MSG_PADRAO.textoExProf='Oi, {nome}! Aqui é da Voox 1956 💛 Sentimos sua falta! Está na hora de {servico}, e {nova} separou alguns horários pra você nesta semana. Na próxima visita, use o código {codigo} e ganhe {desconto} (válido até {validade}). Quer que eu reserve?';
 ENV_CAMP.exprof='Clientes de quem saiu';
 function assinarExProf(){
   if(DEMO){ dadosDemoExProf(); return; }
@@ -4606,13 +4606,17 @@ function renderExProf(){
   L.sort(function(a,b){ return (vipRk(a.ci)?0:1)-(vipRk(b.ci)?0:1) || (vipRk(a.ci)-vipRk(b.ci)) || (b.q-a.q) || String(b.ult).localeCompare(String(a.ult)); });
   var lim=limDe('exprof',60);
   h+='<div class="rlist" style="margin-top:10px">'+(L.length?L.slice(0,lim).map(expLinha).join(''):'<div class="card empty">Ninguém aqui.</div>')+'</div>'+maisHTML('exprof', L.length, 60, 'renderExProf()');
+  h+='<details class="card msgcard" style="margin-top:14px"><summary>Se a cliente perguntar por quem saiu</summary><div class="khint" style="margin:10px 0 6px">Responda curto, com carinho e sem detalhes. Não diga para onde a pessoa foi, não comente a saída e volte logo para o horário.</div><ul style="margin:6px 0 4px 18px;line-height:1.6">'
+    +'<li>“Ela seguiu outro caminho e a gente deseja tudo de bom pra ela! Quem está cuidando das clientes dela agora é a [nova], que é ótima. Quer que eu já reserve um horário?”</li>'
+    +'<li>“Ele não faz mais parte da equipe, mas você continua em ótimas mãos: o [novo] já conhece o seu histórico aqui. Posso ver um horário essa semana?”</li>'
+    +'<li>Se insistir em saber onde está: “Isso eu não sei te informar, mas aqui a gente continua com o mesmo cuidado de sempre. Quer marcar?”</li></ul></details>';
   h+='<details class="card msgcard" style="margin-top:14px"><summary>Mensagem do WhatsApp'+(gest?' e quem atende agora':'')+'</summary>';
   if(gest){
     h+='<div class="khint" style="margin:10px 0 6px">Para cada profissional que saiu, escreva quem atende as clientes dela agora (vai no lugar de <b>{nova}</b>). Ex.: "A Tatiana", "O Vladimir ou o Veri".</div><div class="pac-f">';
     (EXP.cfg&&EXP.cfg.length?EXP.cfg:EXP.profs).forEach(function(c,i){ h+='<label>'+esc(nomeProf(expProf(chaveTxt(c.p)).nome||c.p))+'<input id="exn-'+i+'" data-p="'+esc(c.p)+'" type="text" value="'+esc(expNova(chaveTxt(c.p)))+'" placeholder="A Tatiana"></label>'; });
     h+='<label>Incluir quem saiu (nome na agenda do Zelo)<input id="exn-novo" type="text" placeholder="ex.: FULANA"></label></div><div class="fbar" style="margin:8px 0 14px"><span class="khint">A lista de uma profissional nova aparece na próxima rodada completa do robô.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarExCfg()">Salvar</button></div>';
   }
-  h+='<textarea id="ed-textoExProf">'+esc(textoMsg('textoExProf'))+'</textarea><div class="msgrow"><span>Use <b>{nome}</b>, <b>{ex}</b> (quem saiu), <b>{nova}</b> (quem atende agora), <b>{servico}</b> e, se quiser dar desconto, <b>{codigo}</b>, <b>{desconto}</b> e <b>{validade}</b>. Sem {codigo} a mensagem vai sem desconto.</span><span style="flex:1"></span>'+(gest?'<button class="btn btn-sm" onclick="salvarCampoMsg(\'textoExProf\')">Salvar mensagem</button>':'')+'</div></details>';
+  h+='<textarea id="ed-textoExProf">'+esc(textoMsg('textoExProf'))+'</textarea><div class="msgrow"><span>Use <b>{nome}</b>, <b>{nova}</b> (quem atende agora), <b>{servico}</b> e, se quiser dar desconto, <b>{codigo}</b>, <b>{desconto}</b> e <b>{validade}</b>. Sem {codigo} a mensagem vai sem desconto. Evite citar quem saiu na mensagem escrita.</span><span style="flex:1"></span>'+(gest?'<button class="btn btn-sm" onclick="salvarCampoMsg(\'textoExProf\')">Salvar mensagem</button>':'')+'</div></details>';
   h+='<div class="nota"><b>Quem entra na lista:</b> clientes atendidas pela profissional 2 vezes ou mais, ou que tiveram com ela o último atendimento antes da saída. <b>Voltou</b> = fez o mesmo tipo de serviço (cabelo, depilação, unhas…) com outra profissional depois da saída. <b>Veio para outro serviço</b> = continua vindo, mas não fez mais o serviço que fazia com ela — vale oferecer na recepção. A lista é atualizada pelo robô 3 vezes por dia; quem marca horário sai sozinha de "Não voltaram". Ordem: VIP primeiro, depois quem vinha mais vezes.'+(EXP.atualizadoEm?' Atualizado '+dataBR(EXP.atualizadoEm)+' às '+EXP.atualizadoEm.slice(11,16)+'.':'')+'</div>';
   el.innerHTML=h;
 }
@@ -4633,7 +4637,7 @@ function expLinha(x){
 }
 function expChamar(ci, k){
   var x=EXP.L.filter(function(y){ return String(y.ci)===String(ci) && y.x===k; })[0]; if(!x||!x.cel) return;
-  var ex=nomeProf(expProf(k).nome), nova=expNova(k)||'Nossa equipe';
+  var ex=nomeProf(expProf(k).nome), nova=(expNova(k)||'nossa equipe').replace(/^(As|Os|A|O|Nossa)\b/, function(m){ return m.toLowerCase(); });
   var txt=preencher(textoMsg('textoExProf'), {nome:nomeCurto(x.n), ex:ex, nova:nova, servico:String(x.s||'o seu atendimento').toLowerCase()});
   if(txt.indexOf('{codigo}')>=0){ var cp=gerarCupom(x.ci, x.n, x.cel, 'exprof'); txt=textoComCupom(txt, cp); }
   logEnvio('exprof', x.ci, x.n, ex);
