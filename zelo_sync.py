@@ -1597,6 +1597,126 @@ def gravar_retornos(db, d, fones):
     log(f"Hora de voltar: {len(itens)} clientes · {len(auto)} serviços com ciclo automático")
 
 
+# ---------------------------------------------------------------- clientes de quem saiu (profissionais que deixaram a casa)
+
+EXPROF_PADRAO = ["ITAMAR", "GISELE", "CARLIANA"]
+AREAS_EX = [("dep", r"DEPIL|BUCO|VIRILHA|AXILA|CERA|LASER"), ("sob", r"SOBRANCELHA|CILIO|HENNA"),
+            ("maq", r"MAQUIA"), ("unha", r"MANICURE|PEDICURE|UNHA|ESMALT|\bGEL\b|PODOLOG|ALONGAMENTO"),
+            ("cab", r"CORTE|ESCOVA|COLORA|TINTURA|RAIZ|MECHA|LUZES|HIDRAT|PENTEADO|CABELO|PROGRESSIVA|BOTOX|CAUTERIZ|RECONSTR|TRATAMENTO CAPILAR")]
+
+
+def area_ex(serv):
+    s = sem_acento(serv or "").upper()
+    for k, rx in AREAS_EX:
+        if re.search(rx, s):
+            return k
+    return "out"
+
+
+def gravar_ex_prof(db, d, fones):
+    """Clientes de profissionais que saíram: quem foi atendida por ela 2+ vezes ou teve com ela o último atendimento
+    antes da saída. A lista fica guardada (o histórico do robô é de 120 dias, então quem entra não sai mais);
+    a cada rodada atualiza se a cliente já voltou (com quem) ou se tem horário marcado.
+    Config: voox_config/exprof {itens:[{p:'ITAMAR', nova:'Vladimir ou Veri'}]} (a gestão edita no app).
+    Grava voox_exprof/lista {profs:[{p, nome, saida, nova}], itens:[{ci,n,cel,x,s,q,ult,st,com,em}]} — sem valores."""
+    hoje = d["hoje"]
+    cfg_ref = db.collection("voox_config").document("exprof")
+    cfg = cfg_ref.get().to_dict() or {}
+    if not cfg.get("itens"):
+        cfg = {"itens": [{"p": p, "nova": ""} for p in EXPROF_PADRAO]}
+        cfg_ref.set(cfg, merge=True)
+    chaves = [sem_acento(str(x.get("p") or "")).upper().strip() for x in cfg["itens"] if x.get("p")]
+    if not chaves:
+        log("Quem saiu: nenhuma profissional configurada")
+        return
+    ref = db.collection("voox_exprof").document("lista")
+    antigo = ref.get().to_dict() or {}
+    profs_ant = {x.get("p"): x for x in antigo.get("profs") or []}
+    itens_ant = {(x.get("x"), x.get("ci")): x for x in antigo.get("itens") or []}
+
+    def chave_de(nome_agenda):
+        n = sem_acento(nome_agenda or "").upper().strip()
+        for k in chaves:
+            if n == k or n.startswith(k + " ") or n.startswith(k + "("):
+                return k
+        return None
+
+    visitas = defaultdict(list)          # cliente -> [(dia, prof, chave_ex|None, serviço)]
+    nomes, ult_ex, nome_ag = {}, {}, {}
+    for a in d["pagos"]:
+        c = a.get("cliente") or {}
+        if not c.get("id") or not a.get("dataHora"):
+            continue
+        cid, dia = str(c["id"]), a["dataHora"][:10]
+        pn = ((a.get("profissional") or {}).get("nomeAgenda") or "").strip()
+        k = chave_de(pn)
+        nomes[cid] = c.get("nome") or nomes.get(cid, "")
+        visitas[cid].append((dia, pn, k, limpa_serv((a.get("servico") or {}).get("nome")) or ""))
+        if k:
+            ult_ex[k] = max(ult_ex.get(k, ""), dia)
+            nome_ag[k] = pn
+    profs = []
+    for k in chaves:
+        pa = profs_ant.get(k) or {}
+        saida = max(ult_ex.get(k, ""), pa.get("saida", ""))
+        nova = next((str(x.get("nova") or "") for x in cfg["itens"] if sem_acento(str(x.get("p") or "")).upper().strip() == k), "")
+        profs.append({"p": k, "nome": nome_ag.get(k) or pa.get("nome") or k, "saida": saida, "nova": nova})
+    saidas = {p["p"]: p["saida"] for p in profs}
+    futuros = defaultdict(list)
+    for f in d["futuros"]:
+        c = f.get("cliente") or {}
+        if c.get("id") and f.get("dataHora"):
+            futuros[str(c["id"])].append((f["dataHora"][:10], ((f.get("profissional") or {}).get("nomeAgenda") or "").strip()))
+    novos = {}
+    for cid, L in visitas.items():
+        if EH_CRIANCA.search(nomes.get(cid, "")) or EXCLUIR_NOMES.search(nomes.get(cid, "")):
+            continue
+        L.sort()
+        for k in chaves:
+            s = saidas.get(k)
+            if not s:
+                continue
+            antes = [v for v in L if v[0] <= s]
+            com_ex = [v for v in antes if v[2] == k]
+            if not com_ex:
+                continue
+            dias_ex = sorted({v[0] for v in com_ex})
+            if len(dias_ex) < 2 and antes[-1][2] != k:
+                continue
+            serv = Counter(v[3] for v in com_ex if v[3]).most_common(1)
+            novos[(k, cid)] = {"ci": cid, "n": limpa_nome(nomes.get(cid, "")), "x": k, "s": serv[0][0] if serv else "",
+                               "q": len(dias_ex), "ult": dias_ex[-1], "a": sorted({area_ex(v[3]) for v in com_ex})}
+    itens = []
+    for key in set(itens_ant) | set(novos):
+        base = dict(itens_ant.get(key) or {})
+        base.update(novos.get(key) or {})
+        k, cid, s = base.get("x"), str(base.get("ci")), saidas.get(base.get("x"), "")
+        if not k or not cid:
+            continue
+        areas = set(base.get("a") or [area_ex(base.get("s"))])
+        depois = [v for v in visitas.get(cid, []) if v[0] > s and v[2] != k]
+        mesmo = [v for v in depois if area_ex(v[3]) in areas]
+        if mesmo:
+            com = Counter(v[1] for v in mesmo).most_common(1)[0][0]
+            base.update({"st": "voltou", "com": com, "em": mesmo[0][0]})
+        elif base.get("st") == "voltou":
+            pass
+        elif futuros.get(cid):
+            fut = sorted(futuros[cid])
+            base.update({"st": "marcada", "com": fut[0][1], "em": fut[0][0]})
+        elif depois:
+            base.update({"st": "outro", "com": Counter(v[1] for v in depois).most_common(1)[0][0], "em": depois[0][0]})
+        else:
+            base.update({"st": "nao", "com": "", "em": ""})
+        if not base.get("cel"):
+            base["cel"] = fones(cid, essencial=False) or ""
+        itens.append(base)
+    itens.sort(key=lambda x: (x["x"], -int(x.get("q") or 0), x.get("n") or ""))
+    ref.set({"profs": profs, "itens": itens[:4000], "atualizadoEm": dt.datetime.now(TZ).isoformat(timespec="minutes")})
+    resumo = ", ".join(f"{p['p']} {sum(1 for x in itens if x['x'] == p['p'])} ({sum(1 for x in itens if x['x'] == p['p'] and x['st'] == 'voltou')} voltaram)" for p in profs)
+    log(f"Quem saiu: {resumo}")
+
+
 # ---------------------------------------------------------------- previsão: valor da agenda à frente
 
 def medias_por_servico(db, hoje, meses=3):
@@ -2226,6 +2346,7 @@ def main():
                       ("Oportunidades", lambda: gravar_oportunidades(db, montar_oportunidades(d, set(candidatas), hist), fones, d)),
                       ("Hora de voltar", lambda: gravar_retornos(db, d, fones)),
                       ("Reativação 24m", lambda: gravar_reativ_lista(db, d, docs_cli)),
+                      ("Quem saiu", lambda: gravar_ex_prof(db, d, fones)),
                       ("VIP", lambda: gravar_vip(db, d, docs_cli)),
                       ("Clientes", lambda: gravar_clientes(z, db, d, resumo, {k: v for k, v in fones.c.items() if v})),
                       ("Serviços", lambda: gravar_servicos(z, db, d["hoje"], d["precos"], resumo)),

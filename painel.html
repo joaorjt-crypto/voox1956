@@ -925,6 +925,7 @@ html[data-theme] .cf-nomeinp:focus{background:var(--card-2);border-color:var(--p
     <button class="navbtn" data-p="pos" onclick="nav('pos')"><span class="side-ico">♡</span><span class="lbl">Pós-atendimento</span><span class="cnt" id="cntPos" style="display:none">0</span></button>
     <button class="navbtn" data-p="reativ" onclick="nav('reativ')"><span class="side-ico">↺</span><span class="lbl">Reativação</span><span class="cnt" id="cntReativ" style="display:none">0</span></button>
     <button class="navbtn" data-p="retorno" onclick="nav('retorno')"><span class="side-ico">⟳</span><span class="lbl">Hora de voltar</span><span class="cnt" id="cntRet" style="display:none">0</span></button>
+    <button class="navbtn" data-p="exprof" onclick="nav('exprof')"><span class="side-ico">⇠</span><span class="lbl">Clientes de quem saiu</span><span class="cnt" id="cntEx" style="display:none">0</span></button>
     <button class="navbtn" data-p="oport" onclick="nav('oport')"><span class="side-ico">✦</span><span class="lbl">Oportunidades</span></button>
     <button class="navbtn" data-p="aniv" onclick="nav('aniv')"><span class="side-ico">✿</span><span class="lbl">Aniversariantes</span><span class="cnt" id="cntAniv" style="display:none">0</span></button>
     <button class="navbtn" data-p="pac" onclick="nav('pac')"><span class="side-ico">▤</span><span class="lbl">Pacotes</span><span class="cnt" id="cntPac" style="display:none">0</span></button>
@@ -966,6 +967,8 @@ html[data-theme] .cf-nomeinp:focus{background:var(--card-2);border-color:var(--p
       </div>
     </div>
 
+    <!-- QUEM SAIU -->
+    <div class="page" id="page-exprof"></div>
     <!-- HOJE -->
     <div class="page" id="page-hoje"></div>
     <!-- PAINEL -->
@@ -1248,6 +1251,7 @@ function assinar(){
   assinarCupons();
   assinarVip();
   assinarFila();
+  assinarExProf();
   unsubs.push(db.collection('voox_config').doc('ciclos').onSnapshot(function(snap){ CICLOS={}; ((snap.exists&&snap.data().itens)||[]).forEach(function(x){ CICLOS[x.s]=x.d; }); renderRetorno(); }, function(){}));
   unsubs.push(db.collection('voox_ofertas').limit(5000).onSnapshot(function(snap){ OFER={}; snap.forEach(function(d){ OFER[d.id]=d.data(); }); reOfertaTudo(); }, function(err){ console.warn('ofertas:', err.code||err.message); }));
   unsubs.push(db.collection('voox_pacotes').limit(3000).onSnapshot(function(snap){ setPac(snap); renderPac(); if(viewAtual==='conf') renderConfirm(); if(FICHA.nome) renderFicha(); }, function(err){ var el=document.getElementById('page-pac'); if(el) el.innerHTML='<div class="card empty">Sem permissão para ler os pacotes ('+esc(err.code||err.message)+'). Publique as regras novas do Firestore.</div>'; }));
@@ -1430,6 +1434,7 @@ function cssVar(n){ return getComputedStyle(document.documentElement).getPropert
 function podePainel(){ return nivel==='admin' || nivel==='gerente'; }
 
 var TITULOS = {
+  exprof: ['Clientes de quem saiu', 'Clientes das profissionais que deixaram a casa — chame antes que elas se acostumem em outro lugar'],
   hoje:   ['Hoje', ''],
   painel: ['Painel', 'Vendas e movimento da casa'],
   vendas: ['Mês a mês', 'Resumo de vendas do Zelo, últimos 13 meses'],
@@ -1539,6 +1544,7 @@ function nav(v){
   if(v==='envios') renderEnvios();
   if(v==='vip') renderVip();
   if(v==='fila') renderFila();
+  if(v==='exprof') renderExProf();
   if(v==='guia') renderGuia();
   if(v==='falt') renderFalt();
   if(v==='minha') renderMinha();
@@ -4324,6 +4330,7 @@ function renderGuia(){
    +'<li><b>Horários vagos</b>: chamar quem está na fila e as clientes sugeridas para os buracos de hoje e amanhã.</li>'
    +'<li><b>Pós-atendimento</b> (fim da tarde): mandar a mensagem de avaliação para quem foi atendida hoje.</li>'
    +'<li><b>Aniversariantes</b>: mandar parabéns com o código de desconto.</li>'
+   +'<li><b>Clientes de quem saiu</b>: enquanto tiver gente em "Não voltaram", comece por elas.</li>'
    +'<li><b>Reativação</b> e <b>Hora de voltar</b>: 20 a 30 contatos por dia, não mais (protege o número do WhatsApp).</li>'
    +'<li><b>Clientes VIP</b>: olhar quem está sumindo, agrados a entregar e boas-vindas de novas Ouro.</li>'
    +'<li><b>Tablet</b>: oferecer a pesquisa de satisfação para as clientes durante o atendimento.</li></ol>'
@@ -4338,6 +4345,7 @@ function renderGuia(){
     ['Pós-atendimento','Quem foi atendida','Mandar o link de avaliação'],
     ['Reativação','Clientes que vinham e pararam (24 meses)','Escolher o período em "Sem vir há"; WhatsApp com código de desconto; Descartar quem não quer contato'],
     ['Hora de voltar','Clientes chegando no tempo de repetir o serviço','WhatsApp lembrando do serviço'],
+    ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa e se já voltaram (com quem)','Chamar primeiro as de "Não voltaram", apresentando quem atende agora; na recepção, oferecer o serviço para quem veio só para outro'],
     ['Oportunidades','Serviços que a cliente ainda não faz','Oferecer por WhatsApp ou na recepção'],
     ['Aniversariantes','Aniversariantes da semana','WhatsApp de parabéns com código (VIP ganha desconto maior)'],
     ['Clientes VIP','As clientes Ouro e o ranking do mês','Ver quem está sumindo; marcar Agrado entregue; mandar Boas-vindas'],
@@ -4393,7 +4401,7 @@ var CEL_PRIOR=['hoje','painel','conf','fila','vagas','reativ','retorno','pos','a
 var CEL_CURTO={hoje:'Hoje', painel:'Painel', semana:'Semana', envios:'Contatos', prof:'Profiss.', metas:'Metas', agenda:'Agenda', serv:'Serviços', sat:'Satisfação', vendas:'Mês a mês',
   fin:'Financeiro', lanc:'Lançam.', pagar:'A pagar', com:'Comissões', marg:'Margem', conc:'Conferência', cgs:'Contas', cli:'Clientes', base:'Base', conf:'Confirmar',
   falt:'Faltosas', fila:'Fila', vagas:'Vagos', pos:'Pós', reativ:'Reativar', retorno:'Voltar', oport:'Oportun.', aniv:'Aniver.', pac:'Pacotes', indic:'Indique',
-  vip:'VIP', cupom:'Códigos', guia:'Guia', config:'Config.', minha:'Meu painel', acessos:'Acessos'};
+  vip:'VIP', exprof:'Quem saiu', cupom:'Códigos', guia:'Guia', config:'Config.', minha:'Meu painel', acessos:'Acessos'};
 function navVisivel(b){ return b && b.style.display!=='none'; }
 function prepararBarraCel(){
   Array.prototype.forEach.call(document.querySelectorAll('#sidebar .navbtn[data-p]'), function(b){
@@ -4433,7 +4441,7 @@ function abrirConta(){
     +'<div class="mais-pe"><span>'+esc(f?f.textContent:'')+'</span></div>');
 }
 // pendências = os números dos itens do menu, com uma frase do que fazer
-var AVISO_TXT={conf:'confirmações para mandar', pos:'pós-atendimento para mandar', reativ:'clientes para chamar na Reativação', retorno:'clientes na hora de voltar', aniv:'aniversariantes sem mensagem',
+var AVISO_TXT={exprof:'clientes de quem saiu para chamar', conf:'confirmações para mandar', pos:'pós-atendimento para mandar', reativ:'clientes para chamar na Reativação', retorno:'clientes na hora de voltar', aniv:'aniversariantes sem mensagem',
   fila:'clientes esperando na fila', falt:'faltosas com horário marcado', vip:'VIP sumindo', pac:'pacotes acabando', pagar:'contas a pagar vencendo', cfg:'pedidos de acesso', config:'pedidos de acesso'};
 var AVISO_COR={pagar:'var(--red)', vip:'var(--red)', falt:'var(--red)'};
 function listaAvisos(){
@@ -4496,6 +4504,7 @@ var ICO={
   pac:'<path d="m7.5 4.3 9 5.2M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
   indic:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
   vip:'<path d="m2 7 4.5 4L12 4l5.5 7L22 7l-2 12H4z"/>',
+  exprof:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>',
   cupom:'<path d="M2 9a3 3 0 0 0 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 0 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M13 5v2M13 11v2M13 17v2"/>',
   guia:'<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
   config:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -4513,8 +4522,8 @@ function pintarIcones(){
 }
 function saudacao(){ var h=new Date().getHours(); return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'; }
 function dataExtenso(){ var d=new Date(), dia=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()]; return dia+', '+d.getDate()+' de '+['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][d.getMonth()]; }
-var HJ_SEV={pagar:'bad', vip:'bad', falt:'bad', conf:'warn', pos:'warn', fila:'info', reativ:'info', retorno:'info', aniv:'warn', pac:'warn', config:'warn'};
-var HJ_SUB={conf:'Mandar a confirmação para quem tem horário amanhã', pos:'Mensagem de avaliação para quem foi atendida', fila:'Avisar quando abrir vaga — VIP primeiro', reativ:'20 a 30 por dia, com código de desconto',
+var HJ_SEV={exprof:'bad', pagar:'bad', vip:'bad', falt:'bad', conf:'warn', pos:'warn', fila:'info', reativ:'info', retorno:'info', aniv:'warn', pac:'warn', config:'warn'};
+var HJ_SUB={exprof:'Clientes de quem saiu da equipe — apresentar a nova profissional', conf:'Mandar a confirmação para quem tem horário amanhã', pos:'Mensagem de avaliação para quem foi atendida', fila:'Avisar quando abrir vaga — VIP primeiro', reativ:'20 a 30 por dia, com código de desconto',
   retorno:'Clientes chegando no tempo de repetir o serviço', aniv:'Parabéns com o código de aniversário', vip:'Chamar com mensagem pessoal', pac:'Avisar que as sessões estão acabando',
   pagar:'Contas vencendo ou vencidas', falt:'Confirmar com mais cuidado', config:'Pessoas esperando liberação no painel'};
 function renderHoje(){
@@ -4552,6 +4561,100 @@ function hojeAgenda(){
   for(var i=0;i<7;i++){ var d=addDias(hojeISO(),i), r=somaPrev(d,d); if(!r.cap) continue;
     h+='<button class="hj-it" onclick="nav(\'vagas\')"><span class="hj-dia"><b>'+(i===0?'Hoje':i===1?'Amanhã':['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][s2d(d).getDay()])+'</b><small>'+dataBR(d)+'</small></span><span class="hj-barra-oc">'+barOc(r.oc)+'</span><span class="khint" style="white-space:nowrap">'+n0(r.q)+' atend.</span></button>'; }
   return h+'</div>';
+}
+
+
+// ================================================================ QUEM SAIU (clientes das profissionais que deixaram a casa)
+// voox_exprof/lista {profs:[{p, nome, saida, nova}], itens:[{ci,n,cel,x,s,q,ult,a,st:'nao'|'outro'|'marcada'|'voltou',com,em}]}  (robô; equipe lê)
+// voox_exprof_ctrl/{ci} {chamadaEm, chamadaPor, chamadaNm, chamadas}  (recepção)
+// voox_config/exprof {itens:[{p:'ITAMAR', nova:'o Vladimir'}]}  (gestão)
+var EXP={L:[], profs:[], ok:false, ctrl:{}, f:'nao', p:'', q:''};
+var EXP_ST={nao:['Não voltou','var(--red)','p-bad'], outro:['Veio para outro serviço','var(--amber)','p-warn'], marcada:['Tem horário marcado','var(--blue)','p-blue'], voltou:['Voltou','var(--green)','p-ok']};
+MSG_PADRAO.textoExProf='Oi, {nome}! Aqui é da Voox 1956 💛 Queria te contar que {ex} não faz mais parte da nossa equipe, mas a gente quer muito continuar cuidando de você. {nova} tem horários para {servico} nos próximos dias — quer que eu reserve um pra você? Na próxima visita, use o código {codigo} e ganhe {desconto} (válido até {validade}).';
+ENV_CAMP.exprof='Clientes de quem saiu';
+function assinarExProf(){
+  if(DEMO){ dadosDemoExProf(); return; }
+  unsubs.push(db.collection('voox_exprof').doc('lista').onSnapshot(function(s){ var d=s.exists?s.data():null; EXP.semDoc=!d; d=d||{}; EXP.L=d.itens||[]; EXP.profs=d.profs||[]; EXP.atualizadoEm=d.atualizadoEm||''; EXP.ok=true; contarExProf(); if(viewAtual==='exprof') renderExProf(); }, function(e){ EXP.erro=e.code||e.message; EXP.ok=true; if(viewAtual==='exprof') renderExProf(); }));
+  unsubs.push(db.collection('voox_exprof_ctrl').limit(4000).onSnapshot(function(s){ EXP.ctrl={}; s.forEach(function(d){ EXP.ctrl[d.id]=d.data(); }); contarExProf(); if(viewAtual==='exprof') renderExProf(); }, function(){}));
+  unsubs.push(db.collection('voox_config').doc('exprof').onSnapshot(function(s){ EXP.cfg=s.exists?(s.data().itens||[]):[]; if(viewAtual==='exprof') renderExProf(); }, function(){}));
+}
+function expPendentes(){ return EXP.L.filter(function(x){ return x.st==='nao' && !EXP.ctrl[x.ci]; }); }
+function contarExProf(){ var c=document.getElementById('cntEx'); if(!c) return; var n=expPendentes().length; c.textContent=n; c.style.display=n?'':'none'; }
+function expProf(k){ return EXP.profs.filter(function(p){ return p.p===k; })[0]||{p:k, nome:k}; }
+function expNova(k){ var c=(EXP.cfg||[]).filter(function(x){ return chaveTxt(x.p)===k; })[0]; return (c&&c.nova)||(expProf(k).nova)||''; }
+function setExpF(f){ EXP.f=f; LIM.exprof=0; renderExProf(); }
+function setExpP(p){ EXP.p=EXP.p===p?'':p; LIM.exprof=0; renderExProf(); }
+function renderExProf(){
+  if(viewAtual!=='exprof') return;
+  var el=document.getElementById('page-exprof'), gest=podePainel();
+  if(!EXP.ok || EXP.semDoc){ el.innerHTML='<div class="card empty">'+(EXP.erro?'Sem permissão para ler a lista ('+esc(EXP.erro)+'). Publique as regras novas do Firestore.':EXP.ok?'A lista ainda não foi gerada. Ela aparece depois que o robô novo (zelo_sync.py desta versão) fizer uma <b>rodada completa</b> — 6h17, 12h17 ou 18h17, ou rodando o workflow <b>zelo-sync</b> à mão no GitHub (Actions → zelo-sync → Run workflow).':'Carregando…')+'</div>'; return; }
+  var h='<div class="grid kpis k'+Math.min(4,Math.max(2,EXP.profs.length))+'">';
+  EXP.profs.forEach(function(p){
+    var L=EXP.L.filter(function(x){ return x.x===p.p; }), v=L.filter(function(x){ return x.st==='voltou'; }), m=L.filter(function(x){ return x.st==='marcada'; }).length, n=L.filter(function(x){ return x.st==='nao'; }).length;
+    var com={}; v.forEach(function(x){ var k=nomeProf(x.com); com[k]=(com[k]||0)+1; }); var top=Object.keys(com).sort(function(a,b){ return com[b]-com[a]; }).slice(0,3).map(function(k){ return k+' '+com[k]; }).join(', ');
+    h+='<div class="card kclick'+(EXP.p===p.p?' on':'')+'" onclick="setExpP(\''+esc(p.p)+'\')"><div class="klabel">'+esc(nomeProf(p.nome))+(p.saida?' · último atend. '+dataBRc(p.saida):'')+'</div><div class="kval">'+(L.length?pct(v.length/L.length):'—')+' <small style="font-size:13px;color:var(--muted);font-weight:600">voltaram</small></div>'
+      +'<div class="khint">'+n0(v.length)+' de '+n0(L.length)+' clientes'+(m?' · '+n0(m)+' com horário marcado':'')+' · <b style="color:var(--red)">'+n0(n)+' não voltaram</b>'+(top?'<br>voltaram com: '+esc(top):'')+'</div></div>';
+  });
+  h+='</div>';
+  var base=EXP.L.filter(function(x){ return !EXP.p || x.x===EXP.p; });
+  var cont={todas:base.length, nao:0, chamadas:0, outro:0, marcada:0, voltou:0};
+  base.forEach(function(x){ cont[x.st]=(cont[x.st]||0)+1; if(EXP.ctrl[x.ci] && x.st==='nao') cont.chamadas++; });
+  h+='<div class="fbar" style="margin:14px 0 8px"><div class="seg">'+[['nao','Não voltaram — chamar',cont.nao-cont.chamadas],['chamadas','Já chamadas',cont.chamadas],['outro','Vieram para outro serviço',cont.outro],['marcada','Com horário marcado',cont.marcada],['voltou','Voltaram',cont.voltou],['todas','Todas',cont.todas]].map(function(c){ return '<button class="'+(EXP.f===c[0]?'on':'')+'" onclick="setExpF(\''+c[0]+'\')">'+c[1]+' <b>'+n0(c[2])+'</b></button>'; }).join('')+'</div></div>';
+  h+='<div class="fbar"><input type="search" placeholder="Buscar cliente ou serviço" value="'+esc(EXP.q)+'" oninput="EXP.q=this.value;clearTimeout(EXP._t);EXP._t=setTimeout(renderExProf,250)" style="flex:1;min-width:200px;height:34px"></div>';
+  var L=base.filter(function(x){ if(EXP.f==='todas') return true; if(EXP.f==='nao') return x.st==='nao' && !EXP.ctrl[x.ci]; if(EXP.f==='chamadas') return x.st==='nao' && !!EXP.ctrl[x.ci]; return x.st===EXP.f; });
+  var q=chaveTxt(EXP.q); if(q) L=L.filter(function(x){ return chaveTxt(x.n+' '+x.s).indexOf(q)>=0; });
+  L.sort(function(a,b){ return (vipRk(a.ci)?0:1)-(vipRk(b.ci)?0:1) || (vipRk(a.ci)-vipRk(b.ci)) || (b.q-a.q) || String(b.ult).localeCompare(String(a.ult)); });
+  var lim=limDe('exprof',60);
+  h+='<div class="rlist" style="margin-top:10px">'+(L.length?L.slice(0,lim).map(expLinha).join(''):'<div class="card empty">Ninguém aqui.</div>')+'</div>'+maisHTML('exprof', L.length, 60, 'renderExProf()');
+  h+='<details class="card msgcard" style="margin-top:14px"><summary>Mensagem do WhatsApp'+(gest?' e quem atende agora':'')+'</summary>';
+  if(gest){
+    h+='<div class="khint" style="margin:10px 0 6px">Para cada profissional que saiu, escreva quem atende as clientes dela agora (vai no lugar de <b>{nova}</b>). Ex.: "A Tatiana", "O Vladimir ou o Veri".</div><div class="pac-f">';
+    (EXP.cfg&&EXP.cfg.length?EXP.cfg:EXP.profs).forEach(function(c,i){ h+='<label>'+esc(nomeProf(expProf(chaveTxt(c.p)).nome||c.p))+'<input id="exn-'+i+'" data-p="'+esc(c.p)+'" type="text" value="'+esc(expNova(chaveTxt(c.p)))+'" placeholder="A Tatiana"></label>'; });
+    h+='<label>Incluir quem saiu (nome na agenda do Zelo)<input id="exn-novo" type="text" placeholder="ex.: FULANA"></label></div><div class="fbar" style="margin:8px 0 14px"><span class="khint">A lista de uma profissional nova aparece na próxima rodada completa do robô.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarExCfg()">Salvar</button></div>';
+  }
+  h+='<textarea id="ed-textoExProf">'+esc(textoMsg('textoExProf'))+'</textarea><div class="msgrow"><span>Use <b>{nome}</b>, <b>{ex}</b> (quem saiu), <b>{nova}</b> (quem atende agora), <b>{servico}</b> e, se quiser dar desconto, <b>{codigo}</b>, <b>{desconto}</b> e <b>{validade}</b>. Sem {codigo} a mensagem vai sem desconto.</span><span style="flex:1"></span>'+(gest?'<button class="btn btn-sm" onclick="salvarCampoMsg(\'textoExProf\')">Salvar mensagem</button>':'')+'</div></details>';
+  h+='<div class="nota"><b>Quem entra na lista:</b> clientes atendidas pela profissional 2 vezes ou mais, ou que tiveram com ela o último atendimento antes da saída. <b>Voltou</b> = fez o mesmo tipo de serviço (cabelo, depilação, unhas…) com outra profissional depois da saída. <b>Veio para outro serviço</b> = continua vindo, mas não fez mais o serviço que fazia com ela — vale oferecer na recepção. A lista é atualizada pelo robô 3 vezes por dia; quem marca horário sai sozinha de "Não voltaram". Ordem: VIP primeiro, depois quem vinha mais vezes.'+(EXP.atualizadoEm?' Atualizado '+dataBR(EXP.atualizadoEm)+' às '+EXP.atualizadoEm.slice(11,16)+'.':'')+'</div>';
+  el.innerHTML=h;
+}
+function expLinha(x){
+  var st=EXP_ST[x.st]||EXP_ST.nao, c=EXP.ctrl[x.ci], d=diasDesde(x.ult), ex=nomeProf(expProf(x.x).nome);
+  var tags='';
+  if(x.st==='voltou') tags+='<span class="pill p-ok">voltou com '+esc(nomeProf(x.com))+' em '+dataBR(x.em)+'</span>';
+  else if(x.st==='marcada') tags+='<span class="pill p-blue">horário '+dataBR(x.em)+' com '+esc(nomeProf(x.com))+'</span>';
+  else if(x.st==='outro') tags+='<span class="pill p-warn">veio '+dataBR(x.em)+' com '+esc(nomeProf(x.com))+', mas não fez '+esc(String(x.s||'o serviço').toLowerCase())+'</span>';
+  else tags+='<span class="pill p-bad">não voltou</span>';
+  if(c) tags+='<span class="pill p-mut">chamada '+dataBR(c.chamadaEm)+(c.chamadaNm?' por '+esc(String(c.chamadaNm).split(' ')[0]):'')+(c.chamadas>1?' · '+c.chamadas+'×':'')+'</span>';
+  var h='<div class="rrow" style="--c:'+st[1]+'"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div>';
+  h+='<div class="info">fazia <b>'+esc(String(x.s||'').toLowerCase())+'</b> com '+esc(ex)+' · '+n0(x.q)+' visita'+(x.q>1?'s':'')+' · última com '+esc(ex)+' '+dataBR(x.ult)+(d!=null?' ('+fmtSumida(d)+')':'')+'</div>';
+  h+='<div class="tags">'+tags+'</div>'+anotFix(x.ci)+'</div><div class="acts">'+btnAnot(x.ci,x.n);
+  if(x.cel && x.st!=='voltou') h+='<button class="btn btn-sm '+(c?'btn-ghost':'btn-wa')+'" data-c="'+esc(x.ci)+'" data-x="'+esc(x.x)+'" onclick="expChamar(this.dataset.c,this.dataset.x)">'+(c?'Chamar de novo':'WhatsApp')+'</button>';
+  else if(!x.cel) h+='<span class="khint">sem celular</span>';
+  return h+'</div></div>';
+}
+function expChamar(ci, k){
+  var x=EXP.L.filter(function(y){ return String(y.ci)===String(ci) && y.x===k; })[0]; if(!x||!x.cel) return;
+  var ex=nomeProf(expProf(k).nome), nova=expNova(k)||'Nossa equipe';
+  var txt=preencher(textoMsg('textoExProf'), {nome:nomeCurto(x.n), ex:ex, nova:nova, servico:String(x.s||'o seu atendimento').toLowerCase()});
+  if(txt.indexOf('{codigo}')>=0){ var cp=gerarCupom(x.ci, x.n, x.cel, 'exprof'); txt=textoComCupom(txt, cp); }
+  logEnvio('exprof', x.ci, x.n, ex);
+  abrirWhats(x.cel, txt);
+  var c=EXP.ctrl[x.ci]||{}, d={chamadaEm:new Date().toISOString(), chamadaPor:email||'demo', chamadaNm:nome_logado(), chamadas:(+c.chamadas||0)+1};
+  if(DEMO){ EXP.ctrl[x.ci]=d; contarExProf(); renderExProf(); return; }
+  db.collection('voox_exprof_ctrl').doc(String(x.ci)).set(d, {merge:true}).catch(falhou);
+}
+function salvarExCfg(){
+  var it=[]; Array.prototype.forEach.call(document.querySelectorAll('[id^="exn-"][data-p]'), function(i){ it.push({p:i.dataset.p, nova:String(i.value||'').trim()}); });
+  var nv=chaveTxt(document.getElementById('exn-novo').value||''); if(nv && !it.some(function(x){ return chaveTxt(x.p)===nv; })) it.push({p:nv, nova:''});
+  if(DEMO){ EXP.cfg=it; renderExProf(); toast('Salvo.'); return; }
+  db.collection('voox_config').doc('exprof').set({itens:it}, {merge:true}).then(function(){ toast('Salvo.'+(nv?' A lista de '+nv+' aparece na próxima rodada completa do robô.':'')); }).catch(falhou);
+}
+function dadosDemoExProf(){
+  var h=hojeISO(), cs=cliLista.filter(function(c){ return c.c; }).slice(0,60), P=[['ITAMAR','ITAMAR (CAB)','CORTE FEMININO','cab'],['GISELE','GISELE (DEP)','DEPILAÇÃO VIRILHA','dep'],['CARLIANA','CARLIANA (MAN)','MANICURE','unha']];
+  var sts=['nao','nao','nao','voltou','outro','marcada','nao','voltou'], com={cab:'VLADIMIR (CAB)',dep:'TATIANA (DEP)',unha:'NUBIA (MAN)'};
+  EXP.profs=P.map(function(p){ return {p:p[0], nome:p[1], saida:addDias(h,-38), nova:''}; });
+  EXP.L=cs.map(function(c,i){ var p=P[i%3], st=sts[i%8]; return {ci:String(c.i), n:c.n, cel:c.c, x:p[0], s:p[2], q:1+(i*7)%9, ult:addDias(h,-40-(i%20)), a:[p[3]], st:st, com:st==='nao'?'':st==='outro'?'VANIA (MAN)':com[p[3]], em:st==='nao'?'':st==='marcada'?addDias(h,3):addDias(h,-(i%15))}; });
+  EXP.cfg=[{p:'ITAMAR', nova:'O Vladimir ou o Veri'},{p:'GISELE', nova:'A Tatiana'},{p:'CARLIANA', nova:'A Nubia'}];
+  EXP.ok=true; EXP.atualizadoEm=h+'T12:17'; contarExProf();
 }
 
 // ================================================================ utilidades de período (Margem, Satisfação)
@@ -5612,7 +5715,7 @@ var NIVEIS = [
 var CFG_ABAS = [
   {g:'Gestão', gestao:true, abas:[['painel','Painel'],['semana','Resumo da semana'],['envios','Contatos da recepção'],['prof','Profissionais'],['metas','Metas da equipe'],['agenda','Agenda'],['serv','Serviços feitos'],['sat','Satisfação'],['vendas','Mês a mês']]},
   {g:'Financeiro', gestao:true, fin:true, abas:[['fin','Dashboard'],['lanc','Lançamentos'],['pagar','Contas a pagar'],['com','Comissões'],['marg','Margem por serviço'],['conc','Conferência Zelo'],['cgs','Contas gerenciais']]},
-  {g:'Clientes', abas:[['cli','Clientes',1],['base','Base de clientes',1],['conf','Confirmações'],['falt','Faltosas'],['fila','Fila de espera'],['vagas','Horários vagos'],['pos','Pós-atendimento'],['reativ','Reativação'],['retorno','Hora de voltar'],['oport','Oportunidades'],['aniv','Aniversariantes'],['pac','Pacotes'],['indic','Indique uma amiga'],['vip','Clientes VIP'],['cupom','Códigos de desconto']]}
+  {g:'Clientes', abas:[['cli','Clientes',1],['base','Base de clientes',1],['conf','Confirmações'],['falt','Faltosas'],['fila','Fila de espera'],['vagas','Horários vagos'],['pos','Pós-atendimento'],['reativ','Reativação'],['retorno','Hora de voltar'],['exprof','Clientes de quem saiu'],['oport','Oportunidades'],['aniv','Aniversariantes'],['pac','Pacotes'],['indic','Indique uma amiga'],['vip','Clientes VIP'],['cupom','Códigos de desconto']]}
 ];
 var FIN_ABAS = {}; CFG_ABAS[1].abas.forEach(function(a){ FIN_ABAS[a[0]]=1; });
 function nivelNome(n){ var x=NIVEIS.filter(function(v){ return v[0]===n; })[0]; return x?x[1]:'—'; }
@@ -7043,7 +7146,7 @@ aplicarModo(modoAtual());
 if(DEMO){
   document.getElementById('demoBox').innerHTML='<div class="demo">Modo demonstração · dados fictícios</div>';
   nivel='admin'; logado=true; nome='Demo'; email='demo';
-  dadosDemo(); dadosDemoDias(); dadosDemoExtras(); dadosDemoMsgs(); dadosDemoClientes(); dadosDemoCli2(); dadosDemoPesq(); dadosDemoOfertas(); dadosDemoCupom(); dadosDemoEnvios(); dadosDemoVip(); dadosDemoFila(); dadosDemoPrev(); dadosDemoRet(); dadosDemoFin(); dadosDemoServ(); dadosDemoNovos(); contarPagar();
+  dadosDemo(); dadosDemoDias(); dadosDemoExtras(); dadosDemoMsgs(); dadosDemoClientes(); dadosDemoCli2(); dadosDemoPesq(); dadosDemoOfertas(); dadosDemoCupom(); dadosDemoEnvios(); dadosDemoVip(); dadosDemoFila(); dadosDemoExProf(); dadosDemoPrev(); dadosDemoRet(); dadosDemoFin(); dadosDemoServ(); dadosDemoNovos(); contarPagar();
   setFalt({data:hojeISO(), itens:[{i:'c0',n:'ANA PAULA SILVA',primeiro:'Ana',c:'51999990000',f:3,cx:1,a:4,uf:addDias(hojeISO(),-20),s:'MANICURE',prox:addDias(hojeISO(),1)+'T08:00'},{i:'x9',n:'CARLA MENDES',primeiro:'Carla',c:'51999990010',f:2,cx:0,a:9,uf:addDias(hojeISO(),-40),s:'ESCOVA MEDIA'}]});
   (function(){ var m=hojeISO().slice(0,7), o={}; ['ANA (MAN)','BIA (MAN)','CARLA (CAB)','DANI (DEP)','EVA (POD)','GABI (SOB)'].forEach(function(p,i){ o[p]={meta:[9000,8000,12000,7000,9500,6000][i], bonus:[200,150,250,150,200,100][i]}; }); METASP={m:{}}; METASP.m[m]=o; METASP.m[addMes(m,-1)]=o; })();
   ACESSOS={'gisele.dep@gmail.com':{prof:'GISELE (DEP)',slug:'gisele-dep',nome:'Gisele'}};
