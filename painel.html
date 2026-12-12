@@ -896,6 +896,7 @@ html[data-theme] .cf-nomeinp:focus{background:var(--card-2);border-color:var(--p
       <div class="brand-cap">Painel da casa</div>
     </div>
     <button class="navbtn" data-p="hoje" onclick="nav('hoje')"><span class="side-ico">⌂</span><span class="lbl">Hoje</span></button>
+    <button class="navbtn" data-p="envhoje" onclick="nav('envhoje')"><span class="side-ico">✆</span><span class="lbl">Envios de hoje</span><span class="cnt" id="cntEnvHoje" style="display:none">0</span></button>
     <div class="side-sec lbl gestao-only">Gestão</div>
     <button class="navbtn prof-only" data-p="minha" onclick="nav('minha')" style="display:none"><span class="side-ico">◉</span><span class="lbl">Meu painel</span></button>
     <button class="navbtn gestao-only" data-p="painel" onclick="nav('painel')"><span class="side-ico">◷</span><span class="lbl">Painel</span></button>
@@ -969,6 +970,8 @@ html[data-theme] .cf-nomeinp:focus{background:var(--card-2);border-color:var(--p
 
     <!-- QUEM SAIU -->
     <div class="page" id="page-exprof"></div>
+    <!-- ENVIOS DE HOJE -->
+    <div class="page" id="page-envhoje"></div>
     <!-- HOJE -->
     <div class="page" id="page-hoje"></div>
     <!-- PAINEL -->
@@ -1251,7 +1254,8 @@ function assinar(){
   assinarCupons();
   assinarVip();
   assinarFila();
-  if(podePainel()) assinarExProf();
+  assinarExProf();
+  assinarCombos();
   unsubs.push(db.collection('voox_config').doc('ciclos').onSnapshot(function(snap){ CICLOS={}; ((snap.exists&&snap.data().itens)||[]).forEach(function(x){ CICLOS[x.s]=x.d; }); renderRetorno(); }, function(){}));
   unsubs.push(db.collection('voox_ofertas').limit(5000).onSnapshot(function(snap){ OFER={}; snap.forEach(function(d){ OFER[d.id]=d.data(); }); reOfertaTudo(); }, function(err){ console.warn('ofertas:', err.code||err.message); }));
   unsubs.push(db.collection('voox_pacotes').limit(3000).onSnapshot(function(snap){ setPac(snap); renderPac(); if(viewAtual==='conf') renderConfirm(); if(FICHA.nome) renderFicha(); }, function(err){ var el=document.getElementById('page-pac'); if(el) el.innerHTML='<div class="card empty">Sem permissão para ler os pacotes ('+esc(err.code||err.message)+'). Publique as regras novas do Firestore.</div>'; }));
@@ -1434,6 +1438,7 @@ function cssVar(n){ return getComputedStyle(document.documentElement).getPropert
 function podePainel(){ return nivel==='admin' || nivel==='gerente'; }
 
 var TITULOS = {
+  envhoje: ['Envios de hoje', 'Combos do mês e clientes antigas: uma oferta por cliente, com meta por dia'],
   exprof: ['Clientes de quem saiu', 'Clientes das profissionais que deixaram a casa — chame antes que elas se acostumem em outro lugar'],
   hoje:   ['Hoje', ''],
   painel: ['Painel', 'Vendas e movimento da casa'],
@@ -1545,6 +1550,7 @@ function nav(v){
   if(v==='vip') renderVip();
   if(v==='fila') renderFila();
   if(v==='exprof') renderExProf();
+  if(v==='envhoje') renderEnvHoje();
   if(v==='guia') renderGuia();
   if(v==='falt') renderFalt();
   if(v==='minha') renderMinha();
@@ -4325,6 +4331,7 @@ function renderGuia(){
    +'<p class="khint">O robô atualiza sozinho: de 15 em 15 minutos das 8h às 20h45 (seg a sáb) e uma atualização completa às 6h17, 12h17 e 18h17.</p>';
 
   h+='<h2 id="g2">Rotina diária da recepção</h2><p>Siga esta ordem todo dia. Cada item é uma tela do menu <b>Clientes</b>.</p><ol>'
+   +'<li><b>Envios de hoje</b>: cumprir a meta do dia dos combos e das clientes antigas. A lista para sozinha quando bate a meta.</li>'
    +'<li><b>Confirmações</b> (de manhã): mandar a confirmação para todas as clientes de amanhã. Marcar quem confirmou, remarcou ou cancelou.</li>'
    +'<li><b>Fila de espera</b>: ver quem está esperando e se abriu vaga para elas.</li>'
    +'<li><b>Horários vagos</b>: chamar quem está na fila e as clientes sugeridas para os buracos de hoje e amanhã.</li>'
@@ -4337,6 +4344,7 @@ function renderGuia(){
    +'<p><b>Enviar em sequência:</b> nas telas com lista grande, o botão abre uma cliente por vez no WhatsApp com a mensagem pronta. Você aperta enviar no WhatsApp, volta e aperta <b>Enter</b> para a próxima.</p>';
 
   h+='<h2 id="g3">Telas da recepção</h2>'+tab(['Tela','Para que serve','O que fazer'],[
+    ['Envios de hoje','Combos do mês e clientes antigas, já filtrados (cada cliente recebe uma oferta só)','WhatsApp em cada uma até bater a meta do dia; o contador mostra quanto falta'],
     ['Confirmações','Clientes com horário amanhã e depois','WhatsApp para cada uma; marcar Confirmou, Remarcou ou Cancelou'],
     ['Faltosas','Quem costuma faltar','Confirmar com mais cuidado ou pedir sinal'],
     ['Fila de espera','Quem quer horário e não tem','➕ Colocar na fila; Avisar vaga; marcar Agendou ou Desistiu. VIP Ouro fica na frente, depois quem pediu antes. O robô tira da fila sozinho quem marcou no Zelo'],
@@ -4361,6 +4369,7 @@ function renderGuia(){
 
   if(gest){
     h+='<h2 id="g5">Para a gestão</h2><p>Estas telas só aparecem para admin e gerente. A recepção nunca vê valores.</p>'+tab(['Tela','O que mostra'],[
+      ['Envios de hoje (gestão)','No fim da tela: nome e preço dos combos, data final, meta por dia de cada lista e as mensagens. Meta 0 desliga a lista'],
       ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa (Itamar, Gisele, Carliana): quantas mantivemos, com quem voltaram e quem ainda não voltou. A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Por enquanto só gestão vê'],
       ['Painel','Faturamento, ticket, comparação com o ano passado e a Previsão pela agenda: % da agenda preenchida na semana passada, nesta e nas próximas, por semana, mês e profissional'],
       ['Resumo da semana','A semana numa página, para olhar toda segunda'],
@@ -4396,8 +4405,8 @@ function renderGuia(){
 
 // ================================================================ CELULAR (formato novo) + ⚠ PENDÊNCIAS
 // telas da barra de baixo: as 4 primeiras que a pessoa pode ver, nesta ordem (o resto fica em "Mais")
-var CEL_PRIOR=['hoje','painel','conf','fila','vagas','reativ','retorno','pos','aniv','vip','cli','minha'];
-var CEL_CURTO={hoje:'Hoje', painel:'Painel', semana:'Semana', envios:'Contatos', prof:'Profiss.', metas:'Metas', agenda:'Agenda', serv:'Serviços', sat:'Satisfação', vendas:'Mês a mês',
+var CEL_PRIOR=['hoje','envhoje','painel','conf','fila','vagas','reativ','retorno','pos','aniv','vip','cli','minha'];
+var CEL_CURTO={hoje:'Hoje', envhoje:'Envios', painel:'Painel', semana:'Semana', envios:'Contatos', prof:'Profiss.', metas:'Metas', agenda:'Agenda', serv:'Serviços', sat:'Satisfação', vendas:'Mês a mês',
   fin:'Financeiro', lanc:'Lançam.', pagar:'A pagar', com:'Comissões', marg:'Margem', conc:'Conferência', cgs:'Contas', cli:'Clientes', base:'Base', conf:'Confirmar',
   falt:'Faltosas', fila:'Fila', vagas:'Vagos', pos:'Pós', reativ:'Reativar', retorno:'Voltar', oport:'Oportun.', aniv:'Aniver.', pac:'Pacotes', indic:'Indique',
   vip:'VIP', exprof:'Quem saiu', cupom:'Códigos', guia:'Guia', config:'Config.', minha:'Meu painel', acessos:'Acessos'};
@@ -4440,7 +4449,7 @@ function abrirConta(){
     +'<div class="mais-pe"><span>'+esc(f?f.textContent:'')+'</span></div>');
 }
 // pendências = os números dos itens do menu, com uma frase do que fazer
-var AVISO_TXT={exprof:'clientes de quem saiu para chamar', conf:'confirmações para mandar', pos:'pós-atendimento para mandar', reativ:'clientes para chamar na Reativação', retorno:'clientes na hora de voltar', aniv:'aniversariantes sem mensagem',
+var AVISO_TXT={envhoje:'envios de hoje para fazer', exprof:'clientes de quem saiu para chamar', conf:'confirmações para mandar', pos:'pós-atendimento para mandar', reativ:'clientes para chamar na Reativação', retorno:'clientes na hora de voltar', aniv:'aniversariantes sem mensagem',
   fila:'clientes esperando na fila', falt:'faltosas com horário marcado', vip:'VIP sumindo', pac:'pacotes acabando', pagar:'contas a pagar vencendo', cfg:'pedidos de acesso', config:'pedidos de acesso'};
 var AVISO_COR={pagar:'var(--red)', vip:'var(--red)', falt:'var(--red)'};
 function listaAvisos(){
@@ -4503,6 +4512,7 @@ var ICO={
   pac:'<path d="m7.5 4.3 9 5.2M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
   indic:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
   vip:'<path d="m2 7 4.5 4L12 4l5.5 7L22 7l-2 12H4z"/>',
+  envhoje:'<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>',
   exprof:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>',
   cupom:'<path d="M2 9a3 3 0 0 0 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 0 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M13 5v2M13 11v2M13 17v2"/>',
   guia:'<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
@@ -4521,8 +4531,8 @@ function pintarIcones(){
 }
 function saudacao(){ var h=new Date().getHours(); return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'; }
 function dataExtenso(){ var d=new Date(), dia=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()]; return dia+', '+d.getDate()+' de '+['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][d.getMonth()]; }
-var HJ_SEV={exprof:'bad', pagar:'bad', vip:'bad', falt:'bad', conf:'warn', pos:'warn', fila:'info', reativ:'info', retorno:'info', aniv:'warn', pac:'warn', config:'warn'};
-var HJ_SUB={exprof:'Clientes de quem saiu da equipe — apresentar a nova profissional', conf:'Mandar a confirmação para quem tem horário amanhã', pos:'Mensagem de avaliação para quem foi atendida', fila:'Avisar quando abrir vaga — VIP primeiro', reativ:'20 a 30 por dia, com código de desconto',
+var HJ_SEV={envhoje:'warn', exprof:'bad', pagar:'bad', vip:'bad', falt:'bad', conf:'warn', pos:'warn', fila:'info', reativ:'info', retorno:'info', aniv:'warn', pac:'warn', config:'warn'};
+var HJ_SUB={envhoje:'Combos de dezembro e clientes antigas, com meta do dia', exprof:'Clientes de quem saiu da equipe — apresentar a nova profissional', conf:'Mandar a confirmação para quem tem horário amanhã', pos:'Mensagem de avaliação para quem foi atendida', fila:'Avisar quando abrir vaga — VIP primeiro', reativ:'20 a 30 por dia, com código de desconto',
   retorno:'Clientes chegando no tempo de repetir o serviço', aniv:'Parabéns com o código de aniversário', vip:'Chamar com mensagem pessoal', pac:'Avisar que as sessões estão acabando',
   pagar:'Contas vencendo ou vencidas', falt:'Confirmar com mais cuidado', config:'Pessoas esperando liberação no painel'};
 function renderHoje(){
@@ -4535,7 +4545,7 @@ function renderHoje(){
     +'<button class="ac-b p" onclick="nav(\'fila\');setTimeout(function(){ var d=document.getElementById(\'fila-novo\'); if(d){ d.open=true; d.scrollIntoView({behavior:\'smooth\'}); } },60)"><i>'+svgIco('mais1',22)+'</i>Pôr na fila</button>'
     +'<button class="ac-b" onclick="nav(\'conf\')"><i>'+svgIco('conf',21)+'</i>Confirmar</button>'
     +'<button class="ac-b" onclick="nav(\'cupom\')"><i>'+svgIco('cupom',21)+'</i>Código</button>'
-    +'<button class="ac-b" onclick="nav(\'reativ\')"><i>'+svgIco('reativ',21)+'</i>Reativar</button></div></div>';
+    +'<button class="ac-b" onclick="nav(\'envhoje\')"><i>'+svgIco('envhoje',21)+'</i>Envios</button></div></div>';
   if(gest) h+=hojeResumo();
   var L=listaAvisos();
   h+='<div class="hj-cols"><div class="card hj-card"><div class="hj-tit">Para fazer hoje</div>';
@@ -4578,7 +4588,7 @@ function assinarExProf(){
   unsubs.push(db.collection('voox_config').doc('exprof').onSnapshot(function(s){ EXP.cfg=s.exists?(s.data().itens||[]):[]; if(viewAtual==='exprof') renderExProf(); }, function(){}));
 }
 function expPendentes(){ return EXP.L.filter(function(x){ return x.st==='nao' && !EXP.ctrl[x.ci]; }); }
-function contarExProf(){ var c=document.getElementById('cntEx'); if(!c) return; var n=expPendentes().length; c.textContent=n; c.style.display=n?'':'none'; }
+function contarExProf(){ if(typeof contarEnvHoje==='function'){ contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); } var c=document.getElementById('cntEx'); if(!c) return; var n=expPendentes().length; c.textContent=n; c.style.display=n?'':'none'; }
 function expProf(k){ return EXP.profs.filter(function(p){ return p.p===k; })[0]||{p:k, nome:k}; }
 function expNova(k){ var c=(EXP.cfg||[]).filter(function(x){ return chaveTxt(x.p)===k; })[0]; return (c&&c.nova)||(expProf(k).nova)||''; }
 function setExpF(f){ EXP.f=f; LIM.exprof=0; renderExProf(); }
@@ -4658,6 +4668,110 @@ function dadosDemoExProf(){
   EXP.L=cs.map(function(c,i){ var p=P[i%3], st=sts[i%8]; return {ci:String(c.i), n:c.n, cel:c.c, x:p[0], s:p[2], q:1+(i*7)%9, ult:addDias(h,-40-(i%20)), a:[p[3]], st:st, com:st==='nao'?'':st==='outro'?'VANIA (MAN)':com[p[3]], em:st==='nao'?'':st==='marcada'?addDias(h,3):addDias(h,-(i%15))}; });
   EXP.cfg=[{p:'ITAMAR', nova:'O Vladimir ou o Veri'},{p:'GISELE', nova:'A Tatiana'},{p:'CARLIANA', nova:'A Nubia'}];
   EXP.ok=true; EXP.atualizadoEm=h+'T12:17'; contarExProf();
+}
+
+
+// ================================================================ ENVIOS DE HOJE (combos do mês + clientes antigas, com meta por dia)
+// voox_combo/lista {itens:[{ci,n,cel,a:['cab'|'dep'],q,ult}]}  (robô; equipe lê)
+// voox_combo_ctrl/{ci} {camp, em, por, nm}  (recepção: quem já recebeu um combo · cada cliente recebe uma oferta só)
+// voox_config/combos {c1:{nome,de,por,ate,limite,texto}, c2:{...}, exLimite}  (gestão)
+var CMB={L:[], ok:false, ctrl:{}, cfg:null, aba:'c1'};
+var CMB_PADRAO={
+  c1:{nome:'Escova + mão', alvo:'cab', de:154, por:129, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 💛 Pra você chegar linda nas festas: *escova + mão* de R$ {de} por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
+  c2:{nome:'Pé, mão e virilha', alvo:'dep', de:180, por:159, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 ☀️ O verão chegou: *pé, mão e virilha* de R$ {de} por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
+  exLimite:100};
+ENV_CAMP.combo_c1='Combo de dezembro · escova + mão'; ENV_CAMP.combo_c2='Combo de dezembro · pé, mão e virilha';
+function cmbCfg(k){ var c=(CMB.cfg||{}); if(k==='exLimite') return +(c.exLimite!=null?c.exLimite:CMB_PADRAO.exLimite); return Object.assign({}, CMB_PADRAO[k], c[k]||{}); }
+function assinarCombos(){
+  if(DEMO){ dadosDemoCombos(); return; }
+  unsubs.push(db.collection('voox_combo').doc('lista').onSnapshot(function(s){ var d=s.exists?s.data():null; CMB.semDoc=!d; CMB.L=(d&&d.itens)||[]; CMB.atualizadoEm=(d&&d.atualizadoEm)||''; CMB.ok=true; contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(e){ CMB.erro=e.code||e.message; CMB.ok=true; if(viewAtual==='envhoje') renderEnvHoje(); }));
+  unsubs.push(db.collection('voox_combo_ctrl').limit(5000).onSnapshot(function(s){ CMB.ctrl={}; s.forEach(function(d){ CMB.ctrl[d.id]=d.data(); }); contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(){}));
+  unsubs.push(db.collection('voox_config').doc('combos').onSnapshot(function(s){ CMB.cfg=s.exists?s.data():{}; contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(){}));
+}
+function ehHojeISO(t){ if(!t) return false; var d=new Date(t); return !isNaN(d) && d2s(d)===hojeISO(); }
+function cmbFeitosHoje(k){ return Object.keys(CMB.ctrl).filter(function(ci){ var c=CMB.ctrl[ci]; return c.camp===k && ehHojeISO(c.em); }).length; }
+function exFeitosHoje(){ return Object.keys(EXP.ctrl).filter(function(ci){ return ehHojeISO(EXP.ctrl[ci].chamadaEm); }).length; }
+function cmbAtivo(k){ var c=cmbCfg(k); return !c.ate || c.ate>=hojeISO(); }
+function cmbFila(k){
+  var c=cmbCfg(k), ex={}; EXP.L.forEach(function(x){ if(x.st==='nao') ex[String(x.ci)]=1; });
+  return CMB.L.filter(function(x){ return (x.a||[]).indexOf(c.alvo)>=0 && !CMB.ctrl[x.ci] && !ex[String(x.ci)] && x.cel; });
+}
+function exFila(){ return EXP.L.filter(function(x){ return x.st==='nao' && !EXP.ctrl[x.ci] && x.cel; }).sort(function(a,b){ return (vipRk(a.ci)?0:1)-(vipRk(b.ci)?0:1) || (vipRk(a.ci)-vipRk(b.ci)) || (b.q-a.q); }); }
+function envHojeBlocos(){
+  var L=[];
+  ['c1','c2'].forEach(function(k){ if(!cmbAtivo(k)) return; var c=cmbCfg(k), feitos=cmbFeitosHoje(k), fila=cmbFila(k); L.push({k:k, tit:'Combo '+c.nome, sub:'de R$ '+c.de+' por R$ '+c.por+' · até '+dataBR(c.ate), meta:+c.limite||0, feitos:feitos, fila:fila}); });
+  var exm=cmbCfg('exLimite'); if(exm>0) L.push({k:'ex', tit:'Clientes antigas', sub:'clientes que pararam de vir para cabelo e depilação', meta:exm, feitos:exFeitosHoje(), fila:exFila()});
+  return L;
+}
+function contarEnvHoje(){
+  var c=document.getElementById('cntEnvHoje'); if(!c) return;
+  var n=0; envHojeBlocos().forEach(function(b){ n+=Math.max(0, Math.min(b.meta-b.feitos, b.fila.length)); });
+  c.textContent=n; c.style.display=n?'':'none';
+}
+function setEnvAba(k){ CMB.aba=k; LIM.envhoje=0; renderEnvHoje(); }
+function renderEnvHoje(){
+  if(viewAtual!=='envhoje') return;
+  var el=document.getElementById('page-envhoje'), gest=podePainel();
+  if(!CMB.ok){ el.innerHTML='<div class="card empty">Carregando…</div>'; return; }
+  if(CMB.erro){ el.innerHTML='<div class="card empty">Sem permissão para ler as listas ('+esc(CMB.erro)+'). Publique as regras novas do Firestore.</div>'; return; }
+  if(CMB.semDoc){ el.innerHTML='<div class="card empty">As listas aparecem depois da próxima rodada completa do robô (6h17, 12h17 ou 18h17).</div>'; return; }
+  var B=envHojeBlocos(); if(!B.length){ el.innerHTML='<div class="card empty">Nenhuma campanha ativa agora.</div>'; return; }
+  if(!B.some(function(b){ return b.k===CMB.aba; })) CMB.aba=B[0].k;
+  var tot=0, feit=0; B.forEach(function(b){ tot+=b.meta; feit+=Math.min(b.feitos,b.meta); });
+  var h='<div class="grid kpis k'+Math.min(4,B.length)+'">';
+  B.forEach(function(b){ var ok=b.feitos>=b.meta, p=b.meta?Math.min(1,b.feitos/b.meta):0;
+    h+='<div class="card kclick'+(CMB.aba===b.k?' on':'')+'" onclick="setEnvAba(\''+b.k+'\')"><div class="klabel">'+esc(b.tit)+'</div><div class="kval">'+n0(b.feitos)+' <small style="font-size:14px;color:var(--muted);font-weight:600">de '+n0(b.meta)+' hoje</small></div>'
+      +'<div class="pq-b" style="margin:8px 0 6px"><i style="width:'+(p*100).toFixed(0)+'%;background:'+(ok?'var(--green)':'var(--primary)')+'"></i></div><div class="khint">'+(ok?'✓ Meta de hoje concluída':esc(b.sub))+'</div></div>'; });
+  h+='</div>';
+  var b=B.filter(function(x){ return x.k===CMB.aba; })[0], falta=Math.max(0, b.meta-b.feitos);
+  h+='<div class="sect">'+esc(b.tit)+' <small>'+(falta?'faltam '+n0(Math.min(falta,b.fila.length))+' hoje':'meta do dia concluída')+'</small></div>';
+  if(!falta) h+='<div class="card empty">✓ Meta de hoje concluída. Amanhã a lista continua de onde parou.</div>';
+  else if(!b.fila.length) h+='<div class="card empty">Ninguém para chamar nesta lista agora.</div>';
+  else {
+    var L=b.fila.slice(0, falta), lim=limDe('envhoje',20);
+    h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
+  }
+  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quarta. No Zelo, lance a manicure e o pé com preço cheio e o desconto no outro serviço.')+'</div>';
+  if(gest) h+=envCfgHTML();
+  el.innerHTML=h;
+}
+function envLinhaCombo(x, k){
+  return '<div class="rrow" style="--c:var(--primary)"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div><div class="info">faz unha aqui · '+n0(x.q)+' visitas em 90 dias'+(x.ult?' · última '+dataBR(x.ult):'')+'</div></div><div class="acts"><button class="btn btn-sm btn-wa" data-c="'+esc(x.ci)+'" data-k="'+k+'" onclick="cmbEnviar(this.dataset.c,this.dataset.k)">WhatsApp</button></div></div>';
+}
+function envLinhaEx(x){
+  return '<div class="rrow" style="--c:var(--primary)"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div><div class="info">fazia <b>'+esc(String(x.s||'').toLowerCase())+'</b> · última vez '+dataBR(x.ult)+'</div>'+anotFix(x.ci)+'</div><div class="acts">'+btnAnot(x.ci,x.n)+'<button class="btn btn-sm btn-wa" data-c="'+esc(x.ci)+'" data-x="'+esc(x.x)+'" onclick="expChamar(this.dataset.c,this.dataset.x);setTimeout(renderEnvHoje,50)">WhatsApp</button></div></div>';
+}
+function cmbEnviar(ci, k){
+  var x=CMB.L.filter(function(y){ return String(y.ci)===String(ci); })[0]; if(!x||!x.cel) return;
+  var c=cmbCfg(k), txt=preencher(c.texto||CMB_PADRAO[k].texto, {nome:nomeCurto(x.n), de:String(c.de), por:String(c.por), validade:dataBR(c.ate)});
+  logEnvio('combo_'+k, x.ci, x.n);
+  abrirWhats(x.cel, txt);
+  var d={camp:k, em:new Date().toISOString(), por:email||'demo', nm:nome_logado()};
+  CMB.ctrl[x.ci]=d; contarEnvHoje(); renderEnvHoje();
+  if(!DEMO) db.collection('voox_combo_ctrl').doc(String(x.ci)).set(d).catch(function(e){ delete CMB.ctrl[x.ci]; falhou(e); renderEnvHoje(); });
+}
+function envCfgHTML(){
+  var h='<details class="card msgcard" style="margin-top:14px"><summary>Combos, metas do dia e mensagens (só gestão)</summary>';
+  ['c1','c2'].forEach(function(k,i){ var c=cmbCfg(k);
+    h+='<div class="klabel" style="margin:14px 0 6px">Combo '+(i+1)+(c.alvo==='cab'?' · para quem faz unha e nunca fez cabelo':' · para quem faz unha e nunca fez depilação')+'</div><div class="pac-f">'
+      +'<label>Nome<input id="cb-'+k+'-nome" type="text" value="'+esc(c.nome)+'"></label><label>De (R$)<input id="cb-'+k+'-de" type="number" value="'+esc(String(c.de))+'"></label><label>Por (R$)<input id="cb-'+k+'-por" type="number" value="'+esc(String(c.por))+'"></label>'
+      +'<label>Válido até<input id="cb-'+k+'-ate" type="date" value="'+esc(c.ate||'')+'"></label><label>Meta por dia<input id="cb-'+k+'-lim" type="number" min="0" value="'+esc(String(c.limite))+'"></label></div>'
+      +'<textarea id="cb-'+k+'-txt">'+esc(c.texto)+'</textarea>'; });
+  h+='<div class="pac-f" style="margin-top:12px"><label>Meta por dia · clientes antigas<input id="cb-exlim" type="number" min="0" value="'+esc(String(cmbCfg('exLimite')))+'"></label></div>';
+  h+='<div class="msgrow"><span>Na mensagem: <b>{nome}</b>, <b>{de}</b>, <b>{por}</b> e <b>{validade}</b>. Meta 0 desliga a lista. Depois da data "válido até" o combo some sozinho.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarCombos()">Salvar</button></div></details>';
+  return h;
+}
+function salvarCombos(){
+  function v(id){ return (document.getElementById(id)||{}).value||''; }
+  var d={exLimite:Math.max(0, parseInt(v('cb-exlim'),10)||0)};
+  ['c1','c2'].forEach(function(k){ d[k]={nome:v('cb-'+k+'-nome').trim()||CMB_PADRAO[k].nome, alvo:CMB_PADRAO[k].alvo, de:+v('cb-'+k+'-de')||0, por:+v('cb-'+k+'-por')||0, ate:v('cb-'+k+'-ate'), limite:Math.max(0, parseInt(v('cb-'+k+'-lim'),10)||0), texto:v('cb-'+k+'-txt').trim()||CMB_PADRAO[k].texto}; });
+  if(DEMO){ CMB.cfg=d; contarEnvHoje(); renderEnvHoje(); toast('Salvo.'); return; }
+  db.collection('voox_config').doc('combos').set(d).then(function(){ toast('Combos salvos.'); }).catch(falhou);
+}
+function dadosDemoCombos(){
+  var cs=cliLista.filter(function(c){ return c.c; }).slice(60,180);
+  CMB.L=cs.map(function(c,i){ return {ci:String(c.i), n:c.n, cel:c.c, a:i%3===0?['cab','dep']:i%2?['cab']:['dep'], q:2+(i%5), ult:addDias(hojeISO(),-(i%30))}; });
+  CMB.ok=true; CMB.cfg={}; CMB.atualizadoEm=hojeISO()+'T12:17'; contarEnvHoje();
 }
 
 // ================================================================ utilidades de período (Margem, Satisfação)
@@ -5718,7 +5832,7 @@ var NIVEIS = [
 var CFG_ABAS = [
   {g:'Gestão', gestao:true, abas:[['painel','Painel'],['semana','Resumo da semana'],['envios','Contatos da recepção'],['prof','Profissionais'],['metas','Metas da equipe'],['agenda','Agenda'],['serv','Serviços feitos'],['sat','Satisfação'],['vendas','Mês a mês']]},
   {g:'Financeiro', gestao:true, fin:true, abas:[['fin','Dashboard'],['lanc','Lançamentos'],['pagar','Contas a pagar'],['com','Comissões'],['marg','Margem por serviço'],['conc','Conferência Zelo'],['cgs','Contas gerenciais']]},
-  {g:'Clientes', abas:[['cli','Clientes',1],['base','Base de clientes',1],['conf','Confirmações'],['falt','Faltosas'],['fila','Fila de espera'],['vagas','Horários vagos'],['pos','Pós-atendimento'],['reativ','Reativação'],['retorno','Hora de voltar'],['exprof','Clientes de quem saiu',1],['oport','Oportunidades'],['aniv','Aniversariantes'],['pac','Pacotes'],['indic','Indique uma amiga'],['vip','Clientes VIP'],['cupom','Códigos de desconto']]}
+  {g:'Clientes', abas:[['envhoje','Envios de hoje'],['cli','Clientes',1],['base','Base de clientes',1],['conf','Confirmações'],['falt','Faltosas'],['fila','Fila de espera'],['vagas','Horários vagos'],['pos','Pós-atendimento'],['reativ','Reativação'],['retorno','Hora de voltar'],['exprof','Clientes de quem saiu',1],['oport','Oportunidades'],['aniv','Aniversariantes'],['pac','Pacotes'],['indic','Indique uma amiga'],['vip','Clientes VIP'],['cupom','Códigos de desconto']]}
 ];
 var FIN_ABAS = {}; CFG_ABAS[1].abas.forEach(function(a){ FIN_ABAS[a[0]]=1; });
 function nivelNome(n){ var x=NIVEIS.filter(function(v){ return v[0]===n; })[0]; return x?x[1]:'—'; }
@@ -7149,7 +7263,7 @@ aplicarModo(modoAtual());
 if(DEMO){
   document.getElementById('demoBox').innerHTML='<div class="demo">Modo demonstração · dados fictícios</div>';
   nivel='admin'; logado=true; nome='Demo'; email='demo';
-  dadosDemo(); dadosDemoDias(); dadosDemoExtras(); dadosDemoMsgs(); dadosDemoClientes(); dadosDemoCli2(); dadosDemoPesq(); dadosDemoOfertas(); dadosDemoCupom(); dadosDemoEnvios(); dadosDemoVip(); dadosDemoFila(); dadosDemoExProf(); dadosDemoPrev(); dadosDemoRet(); dadosDemoFin(); dadosDemoServ(); dadosDemoNovos(); contarPagar();
+  dadosDemo(); dadosDemoDias(); dadosDemoExtras(); dadosDemoMsgs(); dadosDemoClientes(); dadosDemoCli2(); dadosDemoPesq(); dadosDemoOfertas(); dadosDemoCupom(); dadosDemoEnvios(); dadosDemoVip(); dadosDemoFila(); dadosDemoExProf(); dadosDemoCombos(); dadosDemoPrev(); dadosDemoRet(); dadosDemoFin(); dadosDemoServ(); dadosDemoNovos(); contarPagar();
   setFalt({data:hojeISO(), itens:[{i:'c0',n:'ANA PAULA SILVA',primeiro:'Ana',c:'51999990000',f:3,cx:1,a:4,uf:addDias(hojeISO(),-20),s:'MANICURE',prox:addDias(hojeISO(),1)+'T08:00'},{i:'x9',n:'CARLA MENDES',primeiro:'Carla',c:'51999990010',f:2,cx:0,a:9,uf:addDias(hojeISO(),-40),s:'ESCOVA MEDIA'}]});
   (function(){ var m=hojeISO().slice(0,7), o={}; ['ANA (MAN)','BIA (MAN)','CARLA (CAB)','DANI (DEP)','EVA (POD)','GABI (SOB)'].forEach(function(p,i){ o[p]={meta:[9000,8000,12000,7000,9500,6000][i], bonus:[200,150,250,150,200,100][i]}; }); METASP={m:{}}; METASP.m[m]=o; METASP.m[addMes(m,-1)]=o; })();
   ACESSOS={'gisele.dep@gmail.com':{prof:'GISELE (DEP)',slug:'gisele-dep',nome:'Gisele'}};
