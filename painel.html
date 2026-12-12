@@ -4685,8 +4685,8 @@ function dadosDemoExProf(){
 // voox_config/combos {c1:{nome,de,por,ate,limite,texto}, c2:{...}, exLimite}  (gestão)
 var CMB={L:[], ok:false, ctrl:{}, cfg:null, aba:'c1'};
 var CMB_PADRAO={
-  c1:{nome:'Escova + lavado + mão', alvo:'cab', de:159, por:129, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 💛 Pra você chegar linda nas festas: *escova (curta ou média) com lavagem + mão* por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
-  c2:{nome:'Pé, mão e virilha', alvo:'dep', de:180, por:159, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 ☀️ O verão chegou: *pé, mão e virilha* de R$ {de} por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
+  c1:{nome:'Escova + lavado + mão', alvo:'cab', de:159, por:129, ate:'2026-12-31', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 💛 Pra você chegar linda nas festas: *escova (curta ou média) com lavagem + mão* por *R$ {por}*, de segunda a quinta até {validade}. Quer que eu reserve um horário pra você?'},
+  c2:{nome:'Pé, mão e virilha', alvo:'dep', de:180, por:159, ate:'2026-12-31', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 ☀️ O verão chegou: *pé, mão e virilha* de R$ {de} por *R$ {por}*, de segunda a quinta até {validade}. Quer que eu reserve um horário pra você?'},
   exLimite:100};
 ENV_CAMP.combo_c1='Combo de dezembro · escova + mão'; ENV_CAMP.combo_c2='Combo de dezembro · pé, mão e virilha';
 function cmbCfg(k){ var c=(CMB.cfg||{}); if(k==='exLimite') return +(c.exLimite!=null?c.exLimite:CMB_PADRAO.exLimite); return Object.assign({}, CMB_PADRAO[k], c[k]||{}); }
@@ -4739,7 +4739,7 @@ function renderEnvHoje(){
     var L=b.fila.slice(0, falta), lim=limDe('envhoje',20);
     h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
   }
-  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quarta. No Zelo, lance assim: combo 1 = MANICURE + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE + DEPILAÇÃO VIRILHA (COMBO DEZ). Os serviços (COMBO DEZ) já vêm com o preço certo.')+'</div>';
+  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quinta. No Zelo, lance assim: combo 1 = MANICURE + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE + DEPILAÇÃO VIRILHA (COMBO DEZ). Os serviços (COMBO DEZ) já vêm com o preço certo.')+'</div>';
   h+=envRecentesHTML();
   if(gest) h+=envCfgHTML();
   el.innerHTML=h;
