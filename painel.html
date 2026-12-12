@@ -4592,6 +4592,12 @@ function expPendentes(){ return EXP.L.filter(function(x){ return x.st==='nao' &&
 function contarExProf(){ if(typeof contarEnvHoje==='function'){ contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); } var c=document.getElementById('cntEx'); if(!c) return; var n=expPendentes().length; c.textContent=n; c.style.display=n?'':'none'; }
 function expProf(k){ return EXP.profs.filter(function(p){ return p.p===k; })[0]||{p:k, nome:k}; }
 function expNova(k){ var c=(EXP.cfg||[]).filter(function(x){ return chaveTxt(x.p)===k; })[0]; return (c&&c.nova)||(expProf(k).nova)||''; }
+// mais de um nome (separados por vírgula ou /): cada cliente recebe sempre o mesmo, e as clientes se dividem entre eles
+function expNovas(k){ return String(expNova(k)||'').split(/[,\/;]/).map(function(x){ return x.trim(); }).filter(Boolean); }
+function expNovaDe(k, ci){ var L=expNovas(k); if(!L.length) return ''; if(L.length===1) return L[0];
+  var chave=k+'|'+EXP.L.length; if(!EXP._ordem || EXP._ordem.k!==chave){ EXP._ordem={k:chave, m:{}}; } var m=EXP._ordem.m;
+  if(!m[k]){ m[k]={}; EXP.L.filter(function(x){ return x.x===k; }).map(function(x){ return String(x.ci); }).sort().forEach(function(c,i){ m[k][c]=i; }); }
+  var i=m[k][String(ci)]; if(i==null) i=0; return L[i%L.length]; }
 function setExpF(f){ EXP.f=f; LIM.exprof=0; renderExProf(); }
 function setExpP(p){ EXP.p=EXP.p===p?'':p; LIM.exprof=0; renderExProf(); }
 function renderExProf(){
@@ -4622,8 +4628,8 @@ function renderExProf(){
     +'<li>Se insistir em saber onde está: “Isso eu não sei te informar, mas aqui a gente continua com o mesmo cuidado de sempre. Quer marcar?”</li></ul></details>';
   h+='<details class="card msgcard" style="margin-top:14px"><summary>Mensagem do WhatsApp'+(gest?' e quem atende agora':'')+'</summary>';
   if(gest){
-    h+='<div class="khint" style="margin:10px 0 6px">Para cada profissional que saiu, escreva quem atende as clientes dela agora (vai no lugar de <b>{nova}</b>). Ex.: "A Tatiana", "O Vladimir ou o Veri".</div><div class="pac-f">';
-    (EXP.cfg&&EXP.cfg.length?EXP.cfg:EXP.profs).forEach(function(c,i){ h+='<label>'+esc(nomeProf(expProf(chaveTxt(c.p)).nome||c.p))+'<input id="exn-'+i+'" data-p="'+esc(c.p)+'" type="text" value="'+esc(expNova(chaveTxt(c.p)))+'" placeholder="A Tatiana"></label>'; });
+    h+='<div class="khint" style="margin:10px 0 6px">Para cada profissional que saiu, escreva quem atende as clientes dela agora (vai no lugar de <b>{nova}</b>). Ex.: "A Tatiana". <b>Mais de uma pessoa?</b> Separe por vírgula ("A Tatiana, A Gilmara"): o app divide as clientes entre elas, e cada cliente recebe sempre o mesmo nome.</div><div class="pac-f">';
+    (EXP.cfg&&EXP.cfg.length?EXP.cfg:EXP.profs).forEach(function(c,i){ h+='<label>'+esc(nomeProf(expProf(chaveTxt(c.p)).nome||c.p))+'<input id="exn-'+i+'" data-p="'+esc(c.p)+'" type="text" value="'+esc(expNova(chaveTxt(c.p)))+'" placeholder="A Tatiana, A Gilmara"></label>'; });
     h+='<label>Incluir quem saiu (nome na agenda do Zelo)<input id="exn-novo" type="text" placeholder="ex.: FULANA"></label></div><div class="fbar" style="margin:8px 0 14px"><span class="khint">A lista de uma profissional nova aparece na próxima rodada completa do robô.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarExCfg()">Salvar</button></div>';
   }
   h+='<textarea id="ed-textoExProf">'+esc(textoMsg('textoExProf'))+'</textarea><div class="msgrow"><span>Use <b>{nome}</b>, <b>{nova}</b> (quem atende agora), <b>{servico}</b> e, se quiser dar desconto, <b>{codigo}</b>, <b>{desconto}</b> e <b>{validade}</b>. Sem {codigo} a mensagem vai sem desconto. Evite citar quem saiu na mensagem escrita.</span><span style="flex:1"></span>'+(gest?'<button class="btn btn-sm" onclick="salvarCampoMsg(\'textoExProf\')">Salvar mensagem</button>':'')+'</div></details>';
@@ -4647,7 +4653,7 @@ function expLinha(x){
 }
 function expChamar(ci, k){
   var x=EXP.L.filter(function(y){ return String(y.ci)===String(ci) && y.x===k; })[0]; if(!x||!x.cel) return;
-  var ex=nomeProf(expProf(k).nome), nova=(expNova(k)||'nossa equipe').replace(/^(As|Os|A|O|Nossa)\b/, function(m){ return m.toLowerCase(); });
+  var ex=nomeProf(expProf(k).nome), nova=(expNovaDe(k, x.ci)||'nossa equipe').replace(/^(As|Os|A|O|Nossa)\b/, function(m){ return m.toLowerCase(); });
   var txt=preencher(textoMsg('textoExProf'), {nome:nomeCurto(x.n), ex:ex, nova:nova, servico:String(x.s||'o seu atendimento').toLowerCase()});
   if(txt.indexOf('{codigo}')>=0){ var cp=gerarCupom(x.ci, x.n, x.cel, 'exprof'); txt=textoComCupom(txt, cp); }
   txt=comRodape(txt);
@@ -4679,7 +4685,7 @@ function dadosDemoExProf(){
 // voox_config/combos {c1:{nome,de,por,ate,limite,texto}, c2:{...}, exLimite}  (gestão)
 var CMB={L:[], ok:false, ctrl:{}, cfg:null, aba:'c1'};
 var CMB_PADRAO={
-  c1:{nome:'Escova + mão', alvo:'cab', de:154, por:129, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 💛 Pra você chegar linda nas festas: *escova + mão* de R$ {de} por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
+  c1:{nome:'Escova + lavado + mão', alvo:'cab', de:159, por:129, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 💛 Pra você chegar linda nas festas: *escova (curta ou média) com lavagem + mão* por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
   c2:{nome:'Pé, mão e virilha', alvo:'dep', de:180, por:159, ate:'2026-12-23', limite:50, texto:'Oi, {nome}! Aqui é da Voox 1956 ☀️ O verão chegou: *pé, mão e virilha* de R$ {de} por *R$ {por}*, de segunda a quarta até {validade}. Quer que eu reserve um horário pra você?'},
   exLimite:100};
 ENV_CAMP.combo_c1='Combo de dezembro · escova + mão'; ENV_CAMP.combo_c2='Combo de dezembro · pé, mão e virilha';
@@ -4733,7 +4739,7 @@ function renderEnvHoje(){
     var L=b.fila.slice(0, falta), lim=limDe('envhoje',20);
     h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
   }
-  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quarta. No Zelo, lance a manicure e o pé com preço cheio e o desconto no outro serviço.')+'</div>';
+  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quarta. No Zelo, lance assim: combo 1 = MANICURE + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE + DEPILAÇÃO VIRILHA (COMBO DEZ). Os serviços (COMBO DEZ) já vêm com o preço certo.')+'</div>';
   h+=envRecentesHTML();
   if(gest) h+=envCfgHTML();
   el.innerHTML=h;
@@ -4742,7 +4748,7 @@ function envLinhaCombo(x, k){
   return '<div class="rrow" style="--c:var(--primary)"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div><div class="info">faz unha aqui · '+n0(x.q)+' visitas em 90 dias'+(x.ult?' · última '+dataBR(x.ult):'')+'</div></div><div class="acts"><button class="btn btn-sm btn-wa" data-c="'+esc(x.ci)+'" data-k="'+k+'" onclick="cmbEnviar(this.dataset.c,this.dataset.k)">WhatsApp</button></div></div>';
 }
 function envLinhaEx(x){
-  return '<div class="rrow" style="--c:var(--primary)"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div><div class="info">fazia <b>'+esc(String(x.s||'').toLowerCase())+'</b> · última vez '+dataBR(x.ult)+'</div>'+anotFix(x.ci)+'</div><div class="acts">'+btnAnot(x.ci,x.n)+'<button class="btn btn-sm btn-wa" data-c="'+esc(x.ci)+'" data-x="'+esc(x.x)+'" onclick="expChamar(this.dataset.c,this.dataset.x);setTimeout(renderEnvHoje,50)">WhatsApp</button></div></div>';
+  return '<div class="rrow" style="--c:var(--primary)"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div><div class="info">fazia <b>'+esc(String(x.s||'').toLowerCase())+'</b> · última vez '+dataBR(x.ult)+(expNovaDe(x.x,x.ci)?' · oferecer horário com <b>'+esc(expNovaDe(x.x,x.ci).replace(/^(a|o|as|os)\s+/i,''))+'</b>':'')+'</div>'+anotFix(x.ci)+'</div><div class="acts">'+btnAnot(x.ci,x.n)+'<button class="btn btn-sm btn-wa" data-c="'+esc(x.ci)+'" data-x="'+esc(x.x)+'" onclick="expChamar(this.dataset.c,this.dataset.x);setTimeout(renderEnvHoje,50)">WhatsApp</button></div></div>';
 }
 function cmbEnviar(ci, k){
   var x=CMB.L.filter(function(y){ return String(y.ci)===String(ci); })[0]; if(!x||!x.cel) return;
