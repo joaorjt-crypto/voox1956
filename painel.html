@@ -4399,6 +4399,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Como marcar o combo na agenda do Zelo?','Use só os serviços (COMBO DEZ), inclusive a mão e o pé: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Assim a agenda mostra que é combo. A mão e o pé do combo pagam a mesma comissão de sempre.'],
      ['A cliente não quer mais receber mensagem?','Toda mensagem de Envios de hoje termina com "responda SAIR". Quando ela responder, abra Envios de hoje, "Responderam SAIR?" e aperte Não quer mais. Na Reativação, aperte Descartar e anote o motivo no 📝.']].map(function(x){ return '<details class="card"><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>'; }).join('')+'</div>';
   h+='</div>';
   document.getElementById('page-guia').innerHTML=h;
@@ -4739,7 +4740,7 @@ function renderEnvHoje(){
     var L=b.fila.slice(0, falta), lim=limDe('envhoje',20);
     h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
   }
-  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quinta. No Zelo, lance assim: combo 1 = MANICURE + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE + DEPILAÇÃO VIRILHA (COMBO DEZ). Os serviços (COMBO DEZ) já vêm com o preço certo.')+'</div>';
+  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quinta. No Zelo, lance assim: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Marque todos os itens com os serviços (COMBO DEZ), inclusive mão e pé, para a agenda mostrar que é combo. A comissão da mão e do pé é a mesma de sempre.')+'</div>';
   h+=envRecentesHTML();
   if(gest) h+=envCfgHTML();
   el.innerHTML=h;
