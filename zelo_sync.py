@@ -1717,6 +1717,53 @@ def gravar_ex_prof(db, d, fones):
     log(f"Quem saiu: {resumo}")
 
 
+# ---------------------------------------------------------------- combos do mês (listas para a tela "Envios de hoje")
+
+def gravar_combos(db, d, docs_cli, fones):
+    """Clientes de unha que vêm com frequência (2+ visitas em 90 dias), sem horário marcado, separadas por
+    o que nunca fizeram aqui: cabelo (combo escova + mão) ou depilação (combo pé, mão e virilha).
+    Grava voox_combo/lista {itens:[{ci,n,cel,a:['cab','dep'],q,ult}]} — sem valores; a recepção lê."""
+    hoje = d["hoje"]
+    meta = docs_cli.get("meta") or {}
+    sd = meta.get("sd") or []
+    if not sd:
+        log("Combos: lista de clientes ainda não existe; fica para a próxima")
+        return
+    area_sd = [area_ex(s) for s in sd]
+    futuros = {str((f.get("cliente") or {}).get("id")) for f in d["futuros"] if f.get("cliente")}
+    lim90 = (hoje - dt.timedelta(days=90)).strftime("%y%m%d")
+    itens = []
+    for k, dd in docs_cli.items():
+        if k == "meta":
+            continue
+        for it in dd.get("itens") or []:
+            cid = str(it.get("i") or "")
+            nome = it.get("n") or ""
+            if not cid or cid in futuros or EH_CRIANCA.search(nome) or EXCLUIR_NOMES.search(nome):
+                continue
+            areas = {area_sd[j] for j in (it.get("sv") or []) if 0 <= j < len(area_sd)}
+            for v in it.get("vs") or []:
+                p = v.split(",")
+                if len(p) >= 3 and p[2].isdigit() and int(p[2]) < len(area_sd):
+                    areas.add(area_sd[int(p[2])])
+            if "unha" not in areas:
+                continue
+            q90 = sum(1 for v in it.get("vs") or [] if v[:6] >= lim90)
+            if q90 < 2:
+                continue
+            alvo = [a for a in ("cab", "dep") if a not in areas]
+            if not alvo:
+                continue
+            itens.append({"ci": cid, "n": nome, "cel": it.get("c") or "", "a": alvo, "q": q90, "ult": it.get("u") or ""})
+    itens.sort(key=lambda x: (x["q"], x["ult"]), reverse=True)
+    for x in itens[:1500]:
+        if not x["cel"]:
+            x["cel"] = fones(x["ci"], essencial=False) or ""
+    itens = [x for x in itens[:1500] if x["cel"]]
+    db.collection("voox_combo").document("lista").set({"itens": itens, "atualizadoEm": dt.datetime.now(TZ).isoformat(timespec="minutes")})
+    log(f"Combos: {sum(1 for x in itens if 'cab' in x['a'])} sem cabelo · {sum(1 for x in itens if 'dep' in x['a'])} sem depilação")
+
+
 # ---------------------------------------------------------------- previsão: valor da agenda à frente
 
 def medias_por_servico(db, hoje, meses=3):
@@ -2347,6 +2394,7 @@ def main():
                       ("Hora de voltar", lambda: gravar_retornos(db, d, fones)),
                       ("Reativação 24m", lambda: gravar_reativ_lista(db, d, docs_cli)),
                       ("Quem saiu", lambda: gravar_ex_prof(db, d, fones)),
+                      ("Combos", lambda: gravar_combos(db, d, docs_cli, fones)),
                       ("VIP", lambda: gravar_vip(db, d, docs_cli)),
                       ("Clientes", lambda: gravar_clientes(z, db, d, resumo, {k: v for k, v in fones.c.items() if v})),
                       ("Serviços", lambda: gravar_servicos(z, db, d["hoje"], d["precos"], resumo)),
