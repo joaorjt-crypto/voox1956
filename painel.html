@@ -1256,6 +1256,7 @@ function assinar(){
   assinarFila();
   assinarExProf();
   assinarCombos();
+  assinarOptout();
   unsubs.push(db.collection('voox_config').doc('ciclos').onSnapshot(function(snap){ CICLOS={}; ((snap.exists&&snap.data().itens)||[]).forEach(function(x){ CICLOS[x.s]=x.d; }); renderRetorno(); }, function(){}));
   unsubs.push(db.collection('voox_ofertas').limit(5000).onSnapshot(function(snap){ OFER={}; snap.forEach(function(d){ OFER[d.id]=d.data(); }); reOfertaTudo(); }, function(err){ console.warn('ofertas:', err.code||err.message); }));
   unsubs.push(db.collection('voox_pacotes').limit(3000).onSnapshot(function(snap){ setPac(snap); renderPac(); if(viewAtual==='conf') renderConfirm(); if(FICHA.nome) renderFicha(); }, function(err){ var el=document.getElementById('page-pac'); if(el) el.innerHTML='<div class="card empty">Sem permissão para ler os pacotes ('+esc(err.code||err.message)+'). Publique as regras novas do Firestore.</div>'; }));
@@ -4398,7 +4399,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
-     ['A cliente não quer mais receber mensagem?','Na Reativação, aperte Descartar e anote o motivo no 📝.']].map(function(x){ return '<details class="card"><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>'; }).join('')+'</div>';
+     ['A cliente não quer mais receber mensagem?','Toda mensagem de Envios de hoje termina com "responda SAIR". Quando ela responder, abra Envios de hoje, "Responderam SAIR?" e aperte Não quer mais. Na Reativação, aperte Descartar e anote o motivo no 📝.']].map(function(x){ return '<details class="card"><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>'; }).join('')+'</div>';
   h+='</div>';
   document.getElementById('page-guia').innerHTML=h;
 }
@@ -4649,6 +4650,7 @@ function expChamar(ci, k){
   var ex=nomeProf(expProf(k).nome), nova=(expNova(k)||'nossa equipe').replace(/^(As|Os|A|O|Nossa)\b/, function(m){ return m.toLowerCase(); });
   var txt=preencher(textoMsg('textoExProf'), {nome:nomeCurto(x.n), ex:ex, nova:nova, servico:String(x.s||'o seu atendimento').toLowerCase()});
   if(txt.indexOf('{codigo}')>=0){ var cp=gerarCupom(x.ci, x.n, x.cel, 'exprof'); txt=textoComCupom(txt, cp); }
+  txt=comRodape(txt);
   logEnvio('exprof', x.ci, x.n, ex);
   abrirWhats(x.cel, txt);
   var c=EXP.ctrl[x.ci]||{}, d={chamadaEm:new Date().toISOString(), chamadaPor:email||'demo', chamadaNm:nome_logado(), chamadas:(+c.chamadas||0)+1};
@@ -4694,9 +4696,9 @@ function exFeitosHoje(){ return Object.keys(EXP.ctrl).filter(function(ci){ retur
 function cmbAtivo(k){ var c=cmbCfg(k); return !c.ate || c.ate>=hojeISO(); }
 function cmbFila(k){
   var c=cmbCfg(k), ex={}; EXP.L.forEach(function(x){ if(x.st==='nao') ex[String(x.ci)]=1; });
-  return CMB.L.filter(function(x){ return (x.a||[]).indexOf(c.alvo)>=0 && !CMB.ctrl[x.ci] && !ex[String(x.ci)] && x.cel; });
+  return CMB.L.filter(function(x){ return (x.a||[]).indexOf(c.alvo)>=0 && !CMB.ctrl[x.ci] && !ex[String(x.ci)] && x.cel && !optOut(x.ci); });
 }
-function exFila(){ return EXP.L.filter(function(x){ return x.st==='nao' && !EXP.ctrl[x.ci] && x.cel; }).sort(function(a,b){ return (vipRk(a.ci)?0:1)-(vipRk(b.ci)?0:1) || (vipRk(a.ci)-vipRk(b.ci)) || (b.q-a.q); }); }
+function exFila(){ return EXP.L.filter(function(x){ return x.st==='nao' && !EXP.ctrl[x.ci] && x.cel && !optOut(x.ci); }).sort(function(a,b){ return (vipRk(a.ci)?0:1)-(vipRk(b.ci)?0:1) || (vipRk(a.ci)-vipRk(b.ci)) || (b.q-a.q); }); }
 function envHojeBlocos(){
   var L=[];
   ['c1','c2'].forEach(function(k){ if(!cmbAtivo(k)) return; var c=cmbCfg(k), feitos=cmbFeitosHoje(k), fila=cmbFila(k); L.push({k:k, tit:'Combo '+c.nome, sub:'de R$ '+c.de+' por R$ '+c.por+' · até '+dataBR(c.ate), meta:+c.limite||0, feitos:feitos, fila:fila}); });
@@ -4732,6 +4734,7 @@ function renderEnvHoje(){
     h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
   }
   h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quarta. No Zelo, lance a manicure e o pé com preço cheio e o desconto no outro serviço.')+'</div>';
+  h+=envRecentesHTML();
   if(gest) h+=envCfgHTML();
   el.innerHTML=h;
 }
@@ -4743,7 +4746,7 @@ function envLinhaEx(x){
 }
 function cmbEnviar(ci, k){
   var x=CMB.L.filter(function(y){ return String(y.ci)===String(ci); })[0]; if(!x||!x.cel) return;
-  var c=cmbCfg(k), txt=preencher(c.texto||CMB_PADRAO[k].texto, {nome:nomeCurto(x.n), de:String(c.de), por:String(c.por), validade:dataBR(c.ate)});
+  var c=cmbCfg(k), txt=comRodape(preencher(c.texto||CMB_PADRAO[k].texto, {nome:nomeCurto(x.n), de:String(c.de), por:String(c.por), validade:dataBR(c.ate)}));
   logEnvio('combo_'+k, x.ci, x.n);
   abrirWhats(x.cel, txt);
   var d={camp:k, em:new Date().toISOString(), por:email||'demo', nm:nome_logado()};
@@ -4758,7 +4761,7 @@ function envCfgHTML(){
       +'<label>Válido até<input id="cb-'+k+'-ate" type="date" value="'+esc(c.ate||'')+'"></label><label>Meta por dia<input id="cb-'+k+'-lim" type="number" min="0" value="'+esc(String(c.limite))+'"></label></div>'
       +'<textarea id="cb-'+k+'-txt">'+esc(c.texto)+'</textarea>'; });
   h+='<div class="pac-f" style="margin-top:12px"><label>Meta por dia · clientes antigas<input id="cb-exlim" type="number" min="0" value="'+esc(String(cmbCfg('exLimite')))+'"></label></div>';
-  h+='<div class="msgrow"><span>Na mensagem: <b>{nome}</b>, <b>{de}</b>, <b>{por}</b> e <b>{validade}</b>. Meta 0 desliga a lista. Depois da data "válido até" o combo some sozinho.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarCombos()">Salvar</button></div></details>';
+  h+='<div class="msgrow"><span>Na mensagem: <b>{nome}</b>, <b>{de}</b>, <b>{por}</b> e <b>{validade}</b>. O app coloca sozinho no fim: "Se não quiser mais receber mensagens da Voox, é só responder SAIR." Meta 0 desliga a lista. Depois da data "válido até" o combo some sozinho.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarCombos()">Salvar</button></div></details>';
   return h;
 }
 function salvarCombos(){
@@ -4772,6 +4775,41 @@ function dadosDemoCombos(){
   var cs=cliLista.filter(function(c){ return c.c; }).slice(60,180);
   CMB.L=cs.map(function(c,i){ return {ci:String(c.i), n:c.n, cel:c.c, a:i%3===0?['cab','dep']:i%2?['cab']:['dep'], q:2+(i%5), ult:addDias(hojeISO(),-(i%30))}; });
   CMB.ok=true; CMB.cfg={}; CMB.atualizadoEm=hojeISO()+'T12:17'; contarEnvHoje();
+}
+
+
+// ================================================================ QUEM PEDIU PARA NÃO RECEBER (voox_optout/{ci} {nome, em, por, nm})
+var OPT={m:{}, ok:false};
+var RODAPE_SAIR='\n\nSe não quiser mais receber mensagens da Voox, é só responder *SAIR*.';
+function comRodape(t){ return /\bSAIR\b/.test(t) ? t : t+RODAPE_SAIR; }
+function optOut(ci){ return !!OPT.m[String(ci)]; }
+function assinarOptout(){
+  if(DEMO){ OPT.ok=true; return; }
+  unsubs.push(db.collection('voox_optout').limit(5000).onSnapshot(function(s){ OPT.m={}; s.forEach(function(d){ OPT.m[d.id]=d.data(); }); OPT.ok=true; contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(e){ OPT.erro=e.code||e.message; }));
+}
+function optMarcar(ci, nome){
+  ci=String(ci);
+  if(optOut(ci)){
+    var ant=OPT.m[ci]; delete OPT.m[ci]; renderEnvHoje();
+    if(!DEMO) db.collection('voox_optout').doc(ci).delete().catch(function(e){ OPT.m[ci]=ant; falhou(e); renderEnvHoje(); });
+    return;
+  }
+  var d={nome:String(nome||''), em:new Date().toISOString(), por:email||'demo', nm:nome_logado()};
+  OPT.m[ci]=d; contarEnvHoje(); renderEnvHoje(); toast(nome+' não recebe mais as campanhas.');
+  if(!DEMO) db.collection('voox_optout').doc(ci).set(d).catch(function(e){ delete OPT.m[ci]; falhou(e); renderEnvHoje(); });
+}
+function envRecentesHTML(){
+  var lim=new Date(Date.now()-7*864e5).toISOString(), L=[], nomes={};
+  CMB.L.forEach(function(x){ nomes[String(x.ci)]=x.n; }); EXP.L.forEach(function(x){ nomes[String(x.ci)]=x.n; });
+  Object.keys(CMB.ctrl).forEach(function(ci){ var c=CMB.ctrl[ci]; if(c.em>=lim) L.push({ci:ci, em:c.em, o:'Combo '+cmbCfg(c.camp).nome}); });
+  Object.keys(EXP.ctrl).forEach(function(ci){ var c=EXP.ctrl[ci]; if(c.chamadaEm>=lim) L.push({ci:ci, em:c.chamadaEm, o:'Clientes antigas'}); });
+  L.sort(function(a,b){ return String(b.em).localeCompare(String(a.em)); });
+  var h='<details class="card msgcard" style="margin-top:14px"'+(EXP.optAberto?' open':'')+' ontoggle="EXP.optAberto=this.open"><summary>Responderam SAIR? <small style="color:var(--muted);font-weight:500">enviadas nos últimos 7 dias</small></summary>';
+  h+='<div class="khint" style="margin:10px 0 8px">Quando a cliente responder SAIR (ou pedir para não receber), aperte <b>Não quer mais</b>. Ela sai de todas as listas desta tela. Errou? Aperte de novo para desfazer.</div>';
+  h+=L.length?'<div class="rlist">'+L.slice(0,limDe('optrec',30)).map(function(x){ var n=nomes[x.ci]||('Cliente '+x.ci), o=optOut(x.ci);
+    return '<div class="rrow" style="--c:'+(o?'var(--muted)':'var(--border)')+'"><div><div class="nm">'+lkCli(x.ci,n)+'</div><div class="info">'+esc(x.o)+' · enviada '+dataBR(envLocal(x.em).d)+' às '+envLocal(x.em).h+'</div></div><div class="acts"><button class="btn btn-sm '+(o?'':'btn-ghost')+'" data-c="'+esc(x.ci)+'" data-n="'+esc(n)+'" onclick="optMarcar(this.dataset.c,this.dataset.n)">'+(o?'✓ Não quer mais (desfazer)':'Não quer mais')+'</button></div></div>'; }).join('')+'</div>'+maisHTML('optrec', L.length, 30, 'renderEnvHoje()')
+    :'<div class="khint">Nenhuma mensagem enviada nos últimos 7 dias.</div>';
+  return h+'</details>';
 }
 
 // ================================================================ utilidades de período (Margem, Satisfação)
