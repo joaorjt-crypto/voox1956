@@ -1257,6 +1257,7 @@ function assinar(){
   assinarExProf();
   assinarCombos();
   assinarOptout();
+  assinarWA();
   unsubs.push(db.collection('voox_config').doc('ciclos').onSnapshot(function(snap){ CICLOS={}; ((snap.exists&&snap.data().itens)||[]).forEach(function(x){ CICLOS[x.s]=x.d; }); renderRetorno(); }, function(){}));
   unsubs.push(db.collection('voox_ofertas').limit(5000).onSnapshot(function(snap){ OFER={}; snap.forEach(function(d){ OFER[d.id]=d.data(); }); reOfertaTudo(); }, function(err){ console.warn('ofertas:', err.code||err.message); }));
   unsubs.push(db.collection('voox_pacotes').limit(3000).onSnapshot(function(snap){ setPac(snap); renderPac(); if(viewAtual==='conf') renderConfirm(); if(FICHA.nome) renderFicha(); }, function(err){ var el=document.getElementById('page-pac'); if(el) el.innerHTML='<div class="card empty">Sem permissão para ler os pacotes ('+esc(err.code||err.message)+'). Publique as regras novas do Firestore.</div>'; }));
@@ -4371,6 +4372,7 @@ function renderGuia(){
   if(gest){
     h+='<h2 id="g5">Para a gestão</h2><p>Estas telas só aparecem para admin e gerente. A recepção nunca vê valores.</p>'+tab(['Tela','O que mostra'],[
       ['Envios de hoje (gestão)','No fim da tela: nome e preço dos combos, data final, meta por dia de cada lista e as mensagens. Meta 0 desliga a lista'],
+      ['Envio pela API oficial (gestão)','Em Envios de hoje, botão "Enviar os N de hoje pela API": o robô manda sozinho a cada 10 minutos com o modelo aprovado pela Meta. Ligar, desligar, máximo por dia e nomes dos modelos ficam no fim da tela'],
       ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa (Itamar, Gisele, Carliana): quantas mantivemos, com quem voltaram e quem ainda não voltou. A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Por enquanto só gestão vê'],
       ['Painel','Faturamento, ticket, comparação com o ano passado e a Previsão pela agenda: % da agenda preenchida na semana passada, nesta e nas próximas, por semana, mês e profissional'],
       ['Resumo da semana','A semana numa página, para olhar toda segunda'],
@@ -4399,6 +4401,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['O que é o envio pela API?','É o envio oficial do WhatsApp, sem risco de bloqueio por volume. A gestão aperta "Enviar pela API" em Envios de hoje e o robô manda as mensagens. Cada uma custa cerca de R$ 0,35. As respostas das clientes chegam no WhatsApp da recepção como sempre, e quem apertar "Parar promoções" sai das listas sozinha.'],
      ['Como marcar o combo na agenda do Zelo?','Use só os serviços (COMBO DEZ), inclusive a mão e o pé: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Assim a agenda mostra que é combo. A mão e o pé do combo pagam a mesma comissão de sempre.'],
      ['A cliente não quer mais receber mensagem?','Toda mensagem de Envios de hoje termina com "responda SAIR". Quando ela responder, abra Envios de hoje, "Responderam SAIR?" e aperte Não quer mais. Na Reativação, aperte Descartar e anote o motivo no 📝.']].map(function(x){ return '<details class="card"><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>'; }).join('')+'</div>';
   h+='</div>';
@@ -4734,10 +4737,11 @@ function renderEnvHoje(){
   h+='</div>';
   var b=B.filter(function(x){ return x.k===CMB.aba; })[0], falta=Math.max(0, b.meta-b.feitos);
   h+='<div class="sect">'+esc(b.tit)+' <small>'+(falta?'faltam '+n0(Math.min(falta,b.fila.length))+' hoje':'meta do dia concluída')+'</small></div>';
-  if(!falta) h+='<div class="card empty">✓ Meta de hoje concluída. Amanhã a lista continua de onde parou.</div>';
+  if(!falta) h+=waBotaoHTML(b, 0)+'<div class="card empty">✓ Meta de hoje concluída. Amanhã a lista continua de onde parou.</div>';
   else if(!b.fila.length) h+='<div class="card empty">Ninguém para chamar nesta lista agora.</div>';
   else {
     var L=b.fila.slice(0, falta), lim=limDe('envhoje',20);
+    h+=waBotaoHTML(b, L.length);
     h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
   }
   h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quinta. No Zelo, lance assim: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Marque todos os itens com os serviços (COMBO DEZ), inclusive mão e pé, para a agenda mostrar que é combo. A comissão da mão e do pé é a mesma de sempre.')+'</div>';
@@ -4768,7 +4772,7 @@ function envCfgHTML(){
       +'<label>Válido até<input id="cb-'+k+'-ate" type="date" value="'+esc(c.ate||'')+'"></label><label>Meta por dia<input id="cb-'+k+'-lim" type="number" min="0" value="'+esc(String(c.limite))+'"></label></div>'
       +'<textarea id="cb-'+k+'-txt">'+esc(c.texto)+'</textarea>'; });
   h+='<div class="pac-f" style="margin-top:12px"><label>Meta por dia · clientes antigas<input id="cb-exlim" type="number" min="0" value="'+esc(String(cmbCfg('exLimite')))+'"></label></div>';
-  h+='<div class="msgrow"><span>Na mensagem: <b>{nome}</b>, <b>{de}</b>, <b>{por}</b> e <b>{validade}</b>. O app coloca sozinho no fim: "Se não quiser mais receber mensagens da Voox, é só responder SAIR." Meta 0 desliga a lista. Depois da data "válido até" o combo some sozinho.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarCombos()">Salvar</button></div></details>';
+  h+='<div class="msgrow"><span>Na mensagem: <b>{nome}</b>, <b>{de}</b>, <b>{por}</b> e <b>{validade}</b>. O app coloca sozinho no fim: "Se não quiser mais receber mensagens da Voox, é só responder SAIR." Meta 0 desliga a lista. Depois da data "válido até" o combo some sozinho.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarCombos()">Salvar</button></div>'+waCfgHTML()+'</details>';
   return h;
 }
 function salvarCombos(){
@@ -4782,6 +4786,83 @@ function dadosDemoCombos(){
   var cs=cliLista.filter(function(c){ return c.c; }).slice(60,180);
   CMB.L=cs.map(function(c,i){ return {ci:String(c.i), n:c.n, cel:c.c, a:i%3===0?['cab','dep']:i%2?['cab']:['dep'], q:2+(i%5), ult:addDias(hojeISO(),-(i%30))}; });
   CMB.ok=true; CMB.cfg={}; CMB.atualizadoEm=hojeISO()+'T12:17'; contarEnvHoje();
+}
+
+
+// ================================================================ WHATSAPP API OFICIAL (Cloud API da Meta)
+// voox_config/whatsapp {ativo, limiteDia, modelos:{combo_c1:{nome,idioma}, combo_c2:{...}, exprof:{...}}, ultimaRodada, ultimoErro}  (gestão)
+// voox_wa_fila/{auto} {ci, nome, cel, camp, params[], status:'pendente'|'enviado'|'erro'|'optout', criadoEm, criadoDia, por, nm, dia, msgId, erro}
+// O painel só grava a fila; quem envia é o robô wa_envio.py (GitHub Actions, a cada 10 min). O token fica só no GitHub.
+var WA={cfg:{}, F:[], ok:false};
+var WA_MODELOS={combo_c1:'voox_combo_escova', combo_c2:'voox_combo_pe_mao_virilha', exprof:'voox_clientes_antigas'};
+function waCfg(){ return WA.cfg||{}; }
+function waAtivo(){ return !!waCfg().ativo; }
+function waModelo(camp){ var m=(waCfg().modelos||{})[camp]||{}; return {nome:m.nome||WA_MODELOS[camp], idioma:m.idioma||'pt_BR'}; }
+function assinarWA(){
+  if(DEMO){ WA.ok=true; return; }
+  unsubs.push(db.collection('voox_config').doc('whatsapp').onSnapshot(function(s){ WA.cfg=s.exists?s.data():{}; if(viewAtual==='envhoje') renderEnvHoje(); }, function(){}));
+  if(!podePainel()) return;
+  unsubs.push(db.collection('voox_wa_fila').where('criadoDia','==',hojeISO()).onSnapshot(function(s){ WA.F=[]; s.forEach(function(d){ WA.F.push(d.data()); }); WA.ok=true; if(viewAtual==='envhoje') renderEnvHoje(); }, function(e){ WA.erro=e.code||e.message; }));
+}
+function waResumoHTML(){
+  var c={pendente:0, enviado:0, erro:0, optout:0}; WA.F.forEach(function(x){ c[x.status]=(c[x.status]||0)+1; });
+  var r=waCfg().ultimaRodada, e=waCfg().ultimoErro;
+  var h='<div class="khint" style="margin-top:8px">Hoje pela API: <b>'+n0(c.pendente)+'</b> na fila · <b style="color:var(--green)">'+n0(c.enviado)+'</b> enviadas'+(c.erro?' · <b style="color:var(--red)">'+n0(c.erro)+'</b> com erro':'')+(c.optout?' · '+n0(c.optout)+' pararam as promoções':'')+(r&&r.em?' · última rodada do robô '+String(r.em).slice(11,16):'')+'</div>';
+  if(e && e.em && (!r || !r.em || e.em>=r.em)) h+='<div class="khint" style="color:var(--red);margin-top:4px">O robô parou por erro na conta do WhatsApp (código '+esc(String(e.codigo))+'): '+esc(e.detalhe||'')+'</div>';
+  if(c.erro){ var er={}; WA.F.forEach(function(x){ if(x.status==='erro'){ var k=String(x.erro||'erro').slice(0,90); er[k]=(er[k]||0)+1; } }); h+='<div class="khint" style="margin-top:4px">Erros: '+Object.keys(er).map(function(k){ return esc(k)+' ('+er[k]+')'; }).join(' · ')+'</div>'; }
+  return h;
+}
+function waBotaoHTML(b, n){
+  if(!waAtivo() || !podePainel()) return '';
+  return '<div class="card" style="margin:10px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>Envio automático pela API oficial</b><div class="khint">O robô manda as mensagens sozinho, a cada 10 minutos, com o modelo aprovado pela Meta. As respostas chegam no WhatsApp da recepção.</div>'+waResumoHTML()+'</div>'
+    +(n?'<button class="btn btn-wa" onclick="waEnfileirar(\''+b.k+'\')">Enviar os '+n0(n)+' de hoje pela API</button>':'')+'</div>';
+}
+function waEnfileirar(k){
+  var b=envHojeBlocos().filter(function(x){ return x.k===k; })[0]; if(!b) return;
+  var L=b.fila.slice(0, Math.max(0, b.meta-b.feitos)); if(!L.length){ toast('Ninguém para enviar nesta lista agora.'); return; }
+  var camp=k==='ex'?'exprof':'combo_'+k;
+  if(!confirm('Colocar '+L.length+' clientes na fila da API?\n\nO robô envia nos próximos minutos e cada mensagem custa cerca de R$ 0,35. Elas saem desta lista agora.')) return;
+  var agora=new Date().toISOString(), dia=hojeISO(), quem=nome_logado(), batch=DEMO?null:db.batch(), n=0;
+  L.forEach(function(x){
+    var params;
+    if(k==='ex'){
+      var nova=(expNovaDe(x.x, x.ci)||'nossa equipe').replace(/^(As|Os|A|O|Nossa)\b/, function(m){ return m.toLowerCase(); });
+      var cp=gerarCupom(x.ci, x.n, x.cel, 'exprof');
+      params=[nomeCurto(x.n), String(x.s||'o seu atendimento').toLowerCase(), nova, cp.cod, String(cp.desc), dataBR(cp.validade)];
+    } else {
+      params=[nomeCurto(x.n), dataBR(cmbCfg(k).ate)];
+    }
+    var it={ci:String(x.ci), nome:String(x.n||''), cel:String(x.cel), camp:camp, params:params, status:'pendente', criadoEm:agora, criadoDia:dia, por:email||'demo', nm:quem};
+    logEnvio(camp, x.ci, x.n, 'API');
+    if(k==='ex'){
+      var c=EXP.ctrl[x.ci]||{}, dc={chamadaEm:agora, chamadaPor:email||'demo', chamadaNm:quem+' (API)', chamadas:(+c.chamadas||0)+1};
+      EXP.ctrl[x.ci]=dc; if(batch) batch.set(db.collection('voox_exprof_ctrl').doc(String(x.ci)), dc, {merge:true});
+    } else {
+      var dk={camp:k, em:agora, por:email||'demo', nm:quem+' (API)'};
+      CMB.ctrl[x.ci]=dk; if(batch) batch.set(db.collection('voox_combo_ctrl').doc(String(x.ci)), dk);
+    }
+    if(batch) batch.set(db.collection('voox_wa_fila').doc(), it); else WA.F.push(it);
+    n++;
+  });
+  contarEnvHoje(); renderEnvHoje();
+  if(!batch){ toast(n+' na fila (demonstração).'); return; }
+  batch.commit().then(function(){ toast(n+' clientes na fila. O robô começa a enviar em até 10 minutos.'); })
+    .catch(function(e){ L.forEach(function(x){ if(k==='ex') delete EXP.ctrl[x.ci]; else delete CMB.ctrl[x.ci]; }); contarEnvHoje(); renderEnvHoje(); falhou(e); });
+}
+function waCfgHTML(){
+  var c=waCfg(), h='<div class="klabel" style="margin:18px 0 6px">WhatsApp API oficial</div><div class="pac-f">'
+    +'<label>Envio automático<select id="wa-ativo"><option value="0"'+(c.ativo?'':' selected')+'>Desligado</option><option value="1"'+(c.ativo?' selected':'')+'>Ligado</option></select></label>'
+    +'<label>Máximo por dia (todas as listas)<input id="wa-lim" type="number" min="0" value="'+esc(String(c.limiteDia||250))+'"></label></div><div class="pac-f">';
+  [['combo_c1','Modelo do combo 1'],['combo_c2','Modelo do combo 2'],['exprof','Modelo das clientes antigas']].forEach(function(m){ h+='<label>'+m[1]+'<input id="wa-m-'+m[0]+'" type="text" value="'+esc(waModelo(m[0]).nome)+'"></label>'; });
+  h+='</div><div class="msgrow"><span>Use o nome exato do modelo aprovado na Meta. As variáveis vão nesta ordem: combos {{1}} nome e {{2}} validade; clientes antigas {{1}} nome, {{2}} serviço, {{3}} quem atende agora, {{4}} código, {{5}} desconto e {{6}} validade do código.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarWA()">Salvar</button></div>';
+  return h;
+}
+function salvarWA(){
+  function v(id){ return (document.getElementById(id)||{}).value||''; }
+  var d={ativo:v('wa-ativo')==='1', limiteDia:Math.max(0, parseInt(v('wa-lim'),10)||0), modelos:{}};
+  ['combo_c1','combo_c2','exprof'].forEach(function(k){ d.modelos[k]={nome:v('wa-m-'+k).trim()||WA_MODELOS[k], idioma:'pt_BR'}; });
+  if(DEMO){ WA.cfg=d; renderEnvHoje(); toast('Salvo.'); return; }
+  db.collection('voox_config').doc('whatsapp').set(d, {merge:true}).then(function(){ toast('WhatsApp API salvo.'); }).catch(falhou);
 }
 
 
