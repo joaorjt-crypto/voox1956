@@ -1,0 +1,40 @@
+name: WhatsApp API · envio da fila (Voox)
+
+on:
+  schedule:
+    # a cada 10 min, das 8h às 20h50 de Brasília (UTC-3), segunda a sábado
+    - cron: "2,12,22,32,42,52 11-23 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Só testar (não envia nada)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: wa-envio
+  cancel-in-progress: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Enviar fila
+        env:
+          FIREBASE_SA_VOOX: ${{ secrets.FIREBASE_SA_VOOX }}
+          WA_TOKEN: ${{ secrets.WA_TOKEN }}
+          WA_PHONE_ID: ${{ secrets.WA_PHONE_ID }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python wa_envio.py --dry-run
+          else
+            python wa_envio.py
+          fi
