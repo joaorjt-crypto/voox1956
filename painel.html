@@ -504,7 +504,7 @@ html[data-theme="light"] table.dre td:first-child{background:rgba(250,246,240,.9
 #page-cgs td input[type=text],#page-cgs td select{height:34px;padding:6px 9px}
 
 /* lançamentos em planilha */
-.tscroll.alto{max-height:calc(100vh - 300px);min-height:260px}
+.tscroll.alto{max-height:calc(100vh - 380px);min-height:260px;overflow:auto}
 @media(min-width:1000px){table.planilha{min-width:880px}}
 table.planilha td{padding:1px 3px;height:34px}
 table.planilha th.c-d{width:100px} table.planilha th.c-v{width:125px} table.planilha th.c-cg{width:230px} table.planilha th.c-sal{width:130px} table.planilha th.c-x{width:40px}
@@ -516,7 +516,7 @@ html[data-theme="light"] .planilha input.cel:focus{background:rgba(255,255,255,.
 .planilha input.num{text-align:right;font-variant-numeric:tabular-nums}
 .planilha input.ent{color:var(--green)} .planilha input.sai{color:var(--red)}
 .planilha td.sal{font-variant-numeric:tabular-nums;padding-right:12px;white-space:nowrap}
-.planilha tr.novo td{border-top:2px solid var(--primary);background:rgba(188,130,64,.07)}
+.planilha tr.novo td{position:sticky;bottom:0;z-index:3;background:var(--card);box-shadow:inset 0 2px 0 var(--primary),inset 0 0 0 999px rgba(188,130,64,.07)}
 .planilha tr.novo input.cel{border-color:var(--border)}
 .planilha tr.salvando{opacity:.5}
 html[data-theme="light"] table.planilha th{background:#f7f1e9}
@@ -2958,12 +2958,13 @@ function renderLanc(){
   h+='<button class="fdate'+(R.p==='custom'?' on':'')+'" onclick="toggleDatas(event)" title="Escolher datas"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/></svg>'+(R.p==='mes'?'Período':rotuloPeriodo(R))+'</button>';
   h+='<div class="fpop" id="fpop" onclick="event.stopPropagation()"><label>De<input type="date" id="fl-de" value="'+R.de+'"></label><label>Até<input type="date" id="fl-ate" value="'+R.ate+'"></label><button class="btn btn-sm" onclick="setLancDatas()">Aplicar</button></div></div>';
   h+='<div class="fbar" style="margin-top:-4px"><input type="search" id="lf-busca" placeholder="Buscar descrição ou conta gerencial" value="'+esc(LANC.busca)+'" oninput="LANC.busca=this.value;renderExtrato()" style="flex:1;min-width:180px;height:34px">';
+  h+='<button class="btn btn-sm" onclick="novaLinhaLanc()" title="Ir para a linha de digitação (fica sempre no pé da tabela)">+ Novo lançamento</button>';
   h+='<button class="btn btn-sm btn-ghost" id="bt-desf" onclick="desfazer()" title="Desfazer (Ctrl+Z)">↶ Desfazer</button><button class="btn btn-sm btn-ghost" id="bt-ref" onclick="refazer()" title="Refazer (Ctrl+Y)">↷</button>';
   h+='<button class="btn btn-sm btn-ghost" onclick="pdfLanc()" title="Baixar o relatório desta tela em PDF">Baixar PDF</button><button class="btn btn-sm" onclick="excelLanc()" title="Baixar o relatório desta tela em Excel">Baixar Excel</button>';
   if(nivel==='admin') h+='<label class="btn btn-sm btn-ghost" style="cursor:pointer;height:34px;display:inline-flex;align-items:center">Importar planilha (.xlsx)<input type="file" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="importarPlanilha(this.files[0]);this.value=\'\'"></label>';
   h+='</div><datalist id="dl-cg">'+opcoesCg()+'</datalist>';
   h+='<div id="extrato"></div>';
-  h+='<div class="nota">Funciona como a planilha: clique numa célula para corrigir — salva sozinho ao sair dela. <b>Enter</b> desce para a linha de baixo, <b>Esc</b> desfaz a célula, <b>Ctrl+Z</b> desfaz o último lançamento, alteração ou exclusão (<b>Ctrl+Y</b> refaz). Clique no nome da coluna para ordenar (1 clique crescente, 2 cliques decrescente) e no funil para filtrar. Para ver contas juntas, marque as caixinhas ao lado do nome ou clique em <b>Todas</b>.</div>';
+  h+='<div class="nota">A linha de digitação fica sempre fixa no pé da tabela (ou clique em <b>+ Novo lançamento</b>): preencha e aperte <b>Enter</b> para lançar; ela já volta limpa para o próximo. Funciona como a planilha: clique numa célula para corrigir, salva sozinho ao sair dela. <b>Enter</b> desce para a linha de baixo, <b>Esc</b> desfaz a célula, <b>Ctrl+Z</b> desfaz o último lançamento, alteração ou exclusão (<b>Ctrl+Y</b> refaz). Clique no nome da coluna para ordenar (1 clique crescente, 2 cliques decrescente) e no funil para filtrar. Para ver contas juntas, marque as caixinhas ao lado do nome ou clique em <b>Todas</b>.</div>';
   document.getElementById('page-lanc').innerHTML=h;
   var box=document.getElementById('extrato');
   box.addEventListener('input', celInput);
@@ -3203,6 +3204,10 @@ function salvarLinha(i){
     registrarHist(antes, limpo(novo), 'alteração de "'+novo.ds+'"');
     if(foraDaTela(novo)) toast('Lançamento movido para '+contaPorId(novo.conta).nome+' · '+dataBRc(novo.d)+' (fora da tela).');
   }).catch(function(e){ tr.classList.remove('salvando'); toast('Não salvou: '+(e.code||e.message),'err'); });
+}
+function novaLinhaLanc(){
+  var box=document.getElementById('extrato'), el=box && box.querySelector('tr[data-i="novo"] input[data-k="ds"]'); if(!el) return;
+  el.scrollIntoView({block:'nearest'}); el.focus(); el.select();
 }
 function lancarNovo(){
   var box=document.getElementById('extrato'), tr=box && box.querySelector('tr[data-i="novo"]'); if(!tr || LANC.salvando) return;
@@ -4423,6 +4428,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial, e aperte Enter. A linha volta limpa para o próximo lançamento.'],
      ['Como atualizo o financeiro com a planilha do Excel?','Em Lançamentos, botão Importar planilha (.xlsx), só para administração. Mande a planilha inteira: o app lê as abas Caixa, Bradesco e Banrisul, usa o Saldo Parcial da última linha como saldo e SUBSTITUI tudo o que já estava no app. Antes de gravar, ele mostra um resumo com avisos (linhas sem data, datas fora de ordem corrigidas, contas gerenciais novas) e pede confirmação.'],
      ['O que é o envio pela API?','É o envio oficial do WhatsApp, sem risco de bloqueio por volume. A gestão aperta "Enviar pela API" em Envios de hoje e o robô manda as mensagens. Cada uma custa cerca de R$ 0,35. As respostas das clientes chegam no WhatsApp da recepção como sempre, e quem apertar "Parar promoções" sai das listas sozinha.'],
      ['Como marcar o combo na agenda do Zelo?','Use só os serviços (COMBO DEZ), inclusive a mão e o pé: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Assim a agenda mostra que é combo. A mão e o pé do combo pagam a mesma comissão de sempre.'],
