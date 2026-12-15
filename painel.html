@@ -3358,7 +3358,8 @@ function pdfLanc(){
 
 // ================================================================ IMPORTAR A PLANILHA DO EXCEL
 // Lê as abas com o nome das contas (Caixa, Bradesco, Banrisul): cabeçalho Data | Descrição | Vlr Entrada | Vlr Saída | Conta Gerencial.
-// O saldo inicial de cada conta é ajustado para bater com o "SALDO ATUAL" do topo da aba.
+// O saldo de cada conta vem do "Saldo Parcial" da última linha importada (ou do SALDO ATUAL do topo, se não houver a coluna).
+// Linhas "teste" são ignoradas; uma data isolada muito fora de ordem é trocada pela data da linha de cima (com aviso).
 function dataPlanilha(x, d1904){
   if(x==null || x==='') return null;
   if(typeof x==='number'){ if(x<20000 || x>80000) return null; var ms=Math.round((x+(d1904?1462:0)-25569)*864e5), dt=new Date(ms); return isoValido(dt.getUTCFullYear(), dt.getUTCMonth()+1, dt.getUTCDate()); }
@@ -3389,31 +3390,52 @@ function importarPlanilha(arq){
       var hi=-1, col={};
       for(var r=0; r<Math.min(rows.length,20) && hi<0; r++){
         var row=rows[r]||[], cand={};
-        row.forEach(function(c,j){ var s=slug(c); if(s==='data') cand.d=j; else if(s.indexOf('descri')===0) cand.ds=j; else if(s.indexOf('entrada')>=0) cand.e=j; else if(s.indexOf('saida')>=0) cand.s=j; else if(s.indexOf('gerencial')>=0) cand.cg=j; });
+        row.forEach(function(c,j){ var s=slug(c); if(s==='data') cand.d=j; else if(s.indexOf('descri')===0) cand.ds=j; else if(s.indexOf('entrada')>=0) cand.e=j; else if(s.indexOf('saida')>=0) cand.s=j; else if(s.indexOf('gerencial')>=0) cand.cg=j; else if(s.indexOf('saldo-parcial')===0) cand.sp=j; });
         if(cand.d!=null && cand.e!=null && cand.s!=null){ hi=r; col=cand; }
       }
       if(hi<0){ avisos.push('Na aba "'+aba+'" não achei o cabeçalho (Data, Vlr Entrada, Vlr Saída).'); return; }
       var saldoPlan=null;
       for(r=0; r<hi; r++){ var rw=rows[r]||[]; if(rw.some(function(c){ return typeof c==='string' && /saldo\s*atual/i.test(c); })) for(var j=rw.length-1;j>=0;j--) if(typeof rw[j]==='number'){ saldoPlan=rw[j]; break; } }
-      var soma=0, n=0, semData=0, de='9999', ate='0000';
+      // 1) lê as linhas na ordem da aba
+      var L=[], semData=0, testes=0;
       for(r=hi+1; r<rows.length; r++){
         var lin=rows[r]||[], e=parseValor(lin[col.e]), s=parseValor(lin[col.s]);
         if(isNaN(e)) e=0; if(isNaN(s)) s=0;
         var v=Math.round((Math.abs(e)-Math.abs(s))*100)/100; if(!v) continue;
+        var ds=String(col.ds!=null&&lin[col.ds]!=null?lin[col.ds]:'').trim().replace(/\s+/g,' ');
+        if(/^teste$/i.test(ds)){ testes++; continue; }
         var d=dataPlanilha(lin[col.d], d1904); if(!d){ semData++; continue; }
-        var cg=resolverCg(col.cg!=null?lin[col.cg]:'', v), k=ct.id+'_'+d.slice(0,7);
-        (meses[k]=meses[k]||[]).push({i:'p'+(seq++).toString(36), d:d, ds:String(col.ds!=null&&lin[col.ds]!=null?lin[col.ds]:'').trim().replace(/\s+/g,' '), v:v, cg:cg});
-        soma+=v; n++; if(d<de) de=d; if(d>ate) ate=d;
+        L.push({d:d, ds:ds, v:v, cgNome:col.cg!=null?lin[col.cg]:'', sp:(col.sp!=null && typeof lin[col.sp]==='number')?lin[col.sp]:null, lin:r+1});
       }
-      if(saldoPlan!=null) ct.saldoIni=Math.round((saldoPlan-soma)*100)/100;
+      // 2) corrige data digitada errada: uma linha isolada muito longe das vizinhas (ex.: 22/01 no meio de novembro)
+      function dias(a,b){ return Math.abs((new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5); }
+      var corr=[];
+      for(var i=1; i<L.length-1; i++){
+        var a0=L[i-1].d, a1=L[i].d, a2=L[i+1].d;
+        if(dias(a1,a0)>45 && dias(a1,a2)>45 && dias(a0,a2)<=45){ corr.push('linha '+L[i].lin+': '+dataBRc(a1)+' → '+dataBRc(a0)); L[i].d=a0; }
+      }
+      if(corr.length) avisos.push(aba+': data corrigida (estava fora de ordem) em '+corr.join('; ')+'. Confira depois.');
+      // 3) grava por mês e calcula o saldo
+      var soma=0, n=0, de='9999', ate='0000', spUlt=null, somaAteSp=0;
+      L.forEach(function(x){
+        var cg=resolverCg(x.cgNome, x.v), k=ct.id+'_'+x.d.slice(0,7);
+        (meses[k]=meses[k]||[]).push({i:'p'+(seq++).toString(36), d:x.d, ds:x.ds, v:x.v, cg:cg});
+        soma+=x.v; n++; if(x.d<de) de=x.d; if(x.d>ate) ate=x.d;
+        if(x.sp!=null){ spUlt=x.sp; somaAteSp=soma; }
+      });
+      // o saldo certo é o "Saldo Parcial" da última linha importada (o SALDO ATUAL do topo costuma ter a soma presa num intervalo antigo)
+      if(spUlt!=null){ ct.saldoIni=Math.round((spUlt-somaAteSp)*100)/100; saldoPlan=Math.round(ct.saldoIni*100+soma*100)/100; }
+      if(testes) avisos.push(aba+': '+testes+' linha(s) "teste" foram ignoradas.');
+      if(spUlt!=null){}
+      else if(saldoPlan!=null) ct.saldoIni=Math.round((saldoPlan-soma)*100)/100;
       else avisos.push('Na aba "'+aba+'" não achei o SALDO ATUAL — o saldo inicial ficou como estava.');
-      if(semData) avisos.push(aba+': '+semData+' linha(s) com valor mas sem data foram ignoradas.');
+      if(semData) avisos.push(aba+': '+semData+' linha(s) com valor mas sem data foram ignoradas (coloque a data na planilha e importe de novo).');
       info.push(ct.nome+': '+n0(n)+' lançamentos'+(n?' ('+dataBRc(de)+' a '+dataBRc(ate)+')':'')+(saldoPlan!=null?' · saldo '+rs(saldoPlan):''));
     });
     Object.keys(meses).forEach(function(k){ meses[k].sort(function(a,b){ return a.d.localeCompare(b.d); }); });
     var tot=Object.keys(meses).reduce(function(a,k){ return a+meses[k].length; },0);
     if(!tot){ toast('Não achei lançamentos na planilha. '+avisos.join(' '),'err'); return; }
-    var msg='Planilha lida:\n\n'+info.join('\n')+(novas.length?'\n\nContas gerenciais novas: '+novas.join(', ')+' — confira o tipo depois em Contas gerenciais.':'')+(avisos.length?'\n\nAtenção:\n- '+avisos.join('\n- '):'')+'\n\nIsso SUBSTITUI todos os lançamentos que já estão no app (inclusive os de teste). Importar?';
+    var msg='Planilha lida:\n\n'+info.join('\n')+(novas.length?'\n\nContas gerenciais novas: '+novas.join(', ')+'. Confira o tipo depois em Contas gerenciais.':'')+(avisos.length?'\n\nAtenção:\n- '+avisos.join('\n- '):'')+'\n\nIsso SUBSTITUI todos os lançamentos que já estão no app (inclusive os de teste). Importar?';
     if(!confirm(msg)) return;
     cfg.cgs.forEach(function(c){ c.ativo = c.ativo!==false; });
     gravarImportacao({cfg:{contas:cfg.contas, cgs:cfg.cgs}, meses:meses});
@@ -4401,6 +4423,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Como atualizo o financeiro com a planilha do Excel?','Em Lançamentos, botão Importar planilha (.xlsx), só para administração. Mande a planilha inteira: o app lê as abas Caixa, Bradesco e Banrisul, usa o Saldo Parcial da última linha como saldo e SUBSTITUI tudo o que já estava no app. Antes de gravar, ele mostra um resumo com avisos (linhas sem data, datas fora de ordem corrigidas, contas gerenciais novas) e pede confirmação.'],
      ['O que é o envio pela API?','É o envio oficial do WhatsApp, sem risco de bloqueio por volume. A gestão aperta "Enviar pela API" em Envios de hoje e o robô manda as mensagens. Cada uma custa cerca de R$ 0,35. As respostas das clientes chegam no WhatsApp da recepção como sempre, e quem apertar "Parar promoções" sai das listas sozinha.'],
      ['Como marcar o combo na agenda do Zelo?','Use só os serviços (COMBO DEZ), inclusive a mão e o pé: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Assim a agenda mostra que é combo. A mão e o pé do combo pagam a mesma comissão de sempre.'],
      ['A cliente não quer mais receber mensagem?','Toda mensagem de Envios de hoje termina com "responda SAIR". Quando ela responder, abra Envios de hoje, "Responderam SAIR?" e aperte Não quer mais. Na Reativação, aperte Descartar e anote o motivo no 📝.']].map(function(x){ return '<details class="card"><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>'; }).join('')+'</div>';
