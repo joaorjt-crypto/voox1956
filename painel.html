@@ -2964,7 +2964,7 @@ function renderLanc(){
   if(nivel==='admin') h+='<label class="btn btn-sm btn-ghost" style="cursor:pointer;height:34px;display:inline-flex;align-items:center">Importar planilha (.xlsx)<input type="file" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="importarPlanilha(this.files[0]);this.value=\'\'"></label>';
   h+='</div><datalist id="dl-cg">'+opcoesCg()+'</datalist>';
   h+='<div id="extrato"></div>';
-  h+='<div class="nota">A linha de digitação fica sempre fixa no pé da tabela (ou clique em <b>+ Novo lançamento</b>): preencha e aperte <b>Enter</b> para lançar; ela já volta limpa para o próximo. Funciona como a planilha: clique numa célula para corrigir, salva sozinho ao sair dela. <b>Enter</b> desce para a linha de baixo, <b>Esc</b> desfaz a célula, <b>Ctrl+Z</b> desfaz o último lançamento, alteração ou exclusão (<b>Ctrl+Y</b> refaz). Clique no nome da coluna para ordenar (1 clique crescente, 2 cliques decrescente) e no funil para filtrar. Para ver contas juntas, marque as caixinhas ao lado do nome ou clique em <b>Todas</b>.</div>';
+  h+='<div class="nota">A linha de digitação fica sempre fixa no pé da tabela (ou clique em <b>+ Novo lançamento</b>): preencha e aperte <b>Enter</b> (ou <b>Tab</b> na conta gerencial, ou escolha a conta na lista) para lançar; uma linha nova já abre embaixo. <b>Ctrl+F</b> copia a célula de cima. Funciona como a planilha: clique numa célula para corrigir, salva sozinho ao sair dela. <b>Enter</b> desce para a linha de baixo, <b>Esc</b> desfaz a célula, <b>Ctrl+Z</b> desfaz o último lançamento, alteração ou exclusão (<b>Ctrl+Y</b> refaz). Clique no nome da coluna para ordenar (1 clique crescente, 2 cliques decrescente) e no funil para filtrar. Para ver contas juntas, marque as caixinhas ao lado do nome ou clique em <b>Todas</b>.</div>';
   document.getElementById('page-lanc').innerHTML=h;
   var box=document.getElementById('extrato');
   box.addEventListener('input', celInput);
@@ -3153,6 +3153,8 @@ function renderExtrato(){
 
 function celInput(ev){
   var el=ev.target; if(!el.dataset || !el.dataset.k) return;
+  // escolheu a conta gerencial na lista da linha nova: lança sozinho e abre a próxima linha
+  if(el.dataset.i==='novo' && el.dataset.k==='cg' && ev.inputType==='insertReplacementText' && cgPorNome(el.value)){ LANC.novo=LANC.novo||{}; LANC.novo.cg=el.value; setTimeout(lancarNovo, 0); return; }
   el.classList.remove('erro');
   var k=el.dataset.k, tr=el.closest('tr');
   if((k==='e'||k==='s') && el.value.trim()){ var o=tr.querySelector('input[data-k="'+(k==='e'?'s':'e')+'"]'); if(o && o.value){ o.value=''; if(el.dataset.i==='novo') LANC.novo[o.dataset.k]=''; } }
@@ -3161,6 +3163,22 @@ function celInput(ev){
 function celChange(ev){ var el=ev.target; if(!el.dataset || !el.dataset.i) return; if(el.dataset.i==='novo'){ if(el.dataset.k==='ct'){ LANC.novo=LANC.novo||{}; LANC.novo.ct=el.value; } return; } salvarLinha(el.dataset.i); }
 function celKey(ev){
   var el=ev.target; if(!el.dataset || !el.dataset.k || el.tagName==='SELECT') return;
+  // Ctrl+F: copia a célula de cima (mesma coluna)
+  if((ev.ctrlKey||ev.metaKey) && !ev.shiftKey && !ev.altKey && (ev.key==='f'||ev.key==='F')){
+    ev.preventDefault();
+    var trc=el.closest('tr'), ac=trc.previousElementSibling;
+    while(ac && !ac.querySelector('input[data-k="'+el.dataset.k+'"]')) ac=ac.previousElementSibling;
+    var src=ac && ac.querySelector('input[data-k="'+el.dataset.k+'"]');
+    if(!src){ toast('Não tem linha acima para copiar.'); return; }
+    var vv=src.value;
+    if((el.dataset.k==='e'||el.dataset.k==='s') && !vv){ toast('A célula de cima está vazia.'); return; }
+    el.value=vv; el.dispatchEvent(new Event('input', {bubbles:true}));
+    if(el.dataset.i!=='novo') salvarLinha(el.dataset.i);
+    try{ el.setSelectionRange(vv.length, vv.length); }catch(e){}
+    return;
+  }
+  // Tab na conta gerencial da linha nova: lança e já abre a próxima linha
+  if(ev.key==='Tab' && !ev.shiftKey && el.dataset.i==='novo' && el.dataset.k==='cg' && el.value.trim()){ ev.preventDefault(); lancarNovo(); return; }
   if(ev.key==='Escape'){ el.value=el.dataset.i==='novo' ? '' : el.defaultValue; el.classList.remove('erro'); if(el.dataset.i==='novo') LANC.novo[el.dataset.k]=el.value; ev.preventDefault(); return; }
   if(ev.key==='Enter'){
     ev.preventDefault();
@@ -4354,7 +4372,7 @@ function renderGuia(){
    +'<li><b>Números amarelos no menu</b> = coisas esperando você (ex.: 14 confirmações para mandar).</li>'
    +'<li><b>Clicar no nome de uma cliente</b> abre a ficha dela, em qualquer tela.</li>'
    +'<li><b>Selo ⭐</b> ao lado do nome = cliente VIP Ouro. O número junto é a posição dela no ranking do mês.</li>'
-   +'<li><b>Canto de cima:</b> hora do último dado do Zelo. Em vermelho "robô atrasado" = avise a gestão.</li>'
+   +'<li><b>Canto de cima:</b> hora do último dado do Zelo. Em vermelho "robô atrasado" = avise a gestão. O agendamento do GitHub às vezes pula rodadas; por isso, enquanto alguém da gestão está com o painel aberto, o próprio painel pede as atualizações que faltaram (a rápida, a completa e o envio do WhatsApp API).</li>'
    +'<li><b>Atualizar agora:</b> busca no Zelo o que mudou nos últimos minutos. Use se uma cliente acabou de marcar e ainda não aparece.</li>'
    +'<li><b>☀ / ☾:</b> troca entre tema escuro e claro.</li></ul>'
    +'<p class="khint">O robô atualiza sozinho: de 15 em 15 minutos das 8h às 20h45 (seg a sáb) e uma atualização completa às 6h17, 12h17 e 18h17.</p>';
@@ -4428,10 +4446,10 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
-     ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial, e aperte Enter. A linha volta limpa para o próximo lançamento.'],
+     ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial. Ao escolher a conta gerencial na lista, ou apertar Tab ou Enter nela, o lançamento é gravado e uma linha nova já abre embaixo. Atalho: Ctrl+F copia o que está na célula de cima (mesma coluna).'],
      ['Como atualizo o financeiro com a planilha do Excel?','Em Lançamentos, botão Importar planilha (.xlsx), só para administração. Mande a planilha inteira: o app lê as abas Caixa, Bradesco e Banrisul, usa o Saldo Parcial da última linha como saldo e SUBSTITUI tudo o que já estava no app. Antes de gravar, ele mostra um resumo com avisos (linhas sem data, datas fora de ordem corrigidas, contas gerenciais novas) e pede confirmação.'],
      ['O que é o envio pela API?','É o envio oficial do WhatsApp, sem risco de bloqueio por volume. A gestão aperta "Enviar pela API" em Envios de hoje e o robô manda as mensagens. Cada uma custa cerca de R$ 0,35. As respostas das clientes chegam no WhatsApp da recepção como sempre, e quem apertar "Parar promoções" sai das listas sozinha.'],
-     ['Como marcar o combo na agenda do Zelo?','Use só os serviços (COMBO DEZ), inclusive a mão e o pé: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Assim a agenda mostra que é combo. A mão e o pé do combo pagam a mesma comissão de sempre.'],
+     ['Como marcar o combo na agenda do Zelo?','Use só os serviços (COMBO DEZ), inclusive a mão e o pé: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE (COMBO DEZ) + PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Assim a agenda mostra que é combo. A mão e o pé do combo pagam a mesma comissão de sempre.'],
      ['A cliente não quer mais receber mensagem?','Toda mensagem de Envios de hoje termina com "responda SAIR". Quando ela responder, abra Envios de hoje, "Responderam SAIR?" e aperte Não quer mais. Na Reativação, aperte Descartar e anote o motivo no 📝.']].map(function(x){ return '<details class="card"><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>'; }).join('')+'</div>';
   h+='</div>';
   document.getElementById('page-guia').innerHTML=h;
@@ -4773,7 +4791,7 @@ function renderEnvHoje(){
     h+=waBotaoHTML(b, L.length);
     h+='<div class="rlist">'+L.slice(0,lim).map(function(x){ return b.k==='ex'?envLinhaEx(x):envLinhaCombo(x,b.k); }).join('')+'</div>'+maisHTML('envhoje', L.length, 20, 'renderEnvHoje()');
   }
-  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quinta. No Zelo, lance assim: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE/PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Marque todos os itens com os serviços (COMBO DEZ), inclusive mão e pé, para a agenda mostrar que é combo. A comissão da mão e do pé é a mesma de sempre.')+'</div>';
+  h+='<div class="nota"><b>Como usar:</b> aperte WhatsApp, envie a mensagem e volte aqui; a cliente sai da lista e o contador sobe. Cada cliente recebe uma oferta só. Ao bater a meta do dia, a lista para, para proteger o número do WhatsApp. '+(b.k==='ex'?'Se a cliente perguntar por quem atendia ela, responda curto, sem dizer para onde a pessoa foi, e ofereça um horário.':'O combo vale de segunda a quinta. No Zelo, lance assim: combo 1 = MANICURE (COMBO DEZ) + ESCOVA CURTA/MEDIA (COMBO DEZ) + LAVADO (COMBO DEZ); combo 2 = MANICURE (COMBO DEZ) + PEDICURE (COMBO DEZ) + DEPILAÇÃO VIRILHA (COMBO DEZ). Marque todos os itens com os serviços (COMBO DEZ), inclusive mão e pé, para a agenda mostrar que é combo. A comissão da mão e do pé é a mesma de sempre.')+'</div>';
   h+=envRecentesHTML();
   if(gest) h+=envCfgHTML();
   el.innerHTML=h;
@@ -6335,6 +6353,40 @@ function ghErro(e){
   if(e.status===422) return 'o robô não aceita disparo manual (falta workflow_dispatch no .yml)';
   return e.message||'erro';
 }
+// ---- piloto automático: o agendamento do GitHub falha muito (às vezes roda 1 ou 2 vezes por dia).
+// Enquanto alguém da gestão está com o painel aberto, o próprio painel pede as rodadas que o GitHub pulou.
+ROBO_WF.wa={arq:'wa-envio.yml', nome:'Envio do WhatsApp API', desc:'Envia a fila da API', tempo:'1 min'};
+var PILOTO={ultimo:{}, rodando:false};
+function pilotoMin(t){ return t ? (Date.now()-new Date(t).getTime())/6e4 : 1e9; }
+function pilotoPedir(tipo){
+  // não pede de novo se já tem rodada na fila, rodando ou criada há pouco (outro computador pode ter pedido)
+  return ultimaRodada(tipo).then(function(r){
+    if(r && (r.status==='queued' || r.status==='in_progress' || pilotoMin(r.created_at)<12)) return false;
+    return ghFetch('/actions/workflows/'+ROBO_WF[tipo].arq+'/dispatches', {method:'POST', body:{ref:'main'}}).then(function(){ PILOTO.ultimo[tipo]=Date.now(); console.info('piloto automático: pediu '+tipo); return true; });
+  }).catch(function(e){ console.warn('piloto automático ('+tipo+'):', e.message||e); });
+}
+function pilotoTick(){
+  if(DEMO || PILOTO.rodando || !ROBO.token || !podePainel() || ROBO.tipo) return;
+  var ag=new Date(), h=ag.getHours(), dw=ag.getDay(), tarefas=[];
+  // rápido: seg a sáb, 8h às 20h59, se o dado do Zelo tiver mais de 20 min
+  if(dw>=1 && dw<=6 && h>=8 && h<=20 && pilotoMin(resumo&&resumo.atualizadoEm)>20 && (Date.now()-(PILOTO.ultimo.rapido||0))>15*6e4) tarefas.push('rapido');
+  // completo: 6h17, 12h17 e 18h17; pede se a última rodada completa começou antes do horário previsto + 25 min
+  var slots=[[6,17],[12,17],[18,17]].map(function(x){ var t=new Date(ag); t.setHours(x[0],x[1],0,0); return t; }).filter(function(t){ return ag-t>25*6e4; });
+  var slot=slots[slots.length-1];
+  if(slot && (Date.now()-(PILOTO.ultimo.completo||0))>60*6e4) tarefas.push({tipo:'completo', desde:slot});
+  // WhatsApp API: fila pendente há mais de 10 min, seg a sáb, 8h às 20h59
+  if(typeof WA!=='undefined' && waAtivo() && dw>=1 && dw<=6 && h>=8 && h<=20 && WA.F.some(function(x){ return x.status==='pendente' && pilotoMin(x.criadoEm)>10; }) && (Date.now()-(PILOTO.ultimo.wa||0))>10*6e4) tarefas.push('wa');
+  if(!tarefas.length) return;
+  PILOTO.rodando=true;
+  tarefas.reduce(function(pr, t){
+    return pr.then(function(){
+      if(typeof t==='string') return pilotoPedir(t);
+      return ultimaRodada(t.tipo).then(function(r){ if(r && new Date(r.created_at)>=t.desde) { PILOTO.ultimo.completo=Date.now(); return; } return pilotoPedir(t.tipo); }).catch(function(){});
+    });
+  }, Promise.resolve()).then(function(){ PILOTO.rodando=false; }, function(){ PILOTO.rodando=false; });
+}
+setInterval(pilotoTick, 3*6e4);
+setTimeout(pilotoTick, 20000);
 function ultimaRodada(tipo){
   return ghFetch('/actions/workflows/'+ROBO_WF[tipo].arq+'/runs?per_page=1').then(function(j){ return (j.workflow_runs||[])[0]||null; });
 }
