@@ -3341,40 +3341,77 @@ function logoPDF(){
     }catch(e){ ok(null); }
   });
 }
+// linhas de uma conta só, com o saldo parcial da própria conta (para o PDF separado por conta)
+function linhasContaLanc(R, c){
+  var saldo0=saldoAte(c, R.meses[0]), todos=[];
+  R.meses.forEach(function(m){ (FIN.meses[c+'_'+m]||[]).forEach(function(x,ix){ todos.push([Object.assign({}, x, {conta:c}), m+'#'+String(ix).padStart(5,'0')]); }); });
+  todos.sort(function(a,b){ return a[0].d.localeCompare(b[0].d) || (a[1]<b[1]?-1:1); });
+  todos.forEach(function(p){ if(p[0].d<R.de) saldo0+=p[0].v; });
+  var saldo=saldo0, rows=[], n=0;
+  todos.forEach(function(p){ var x=p[0]; if(x.d<R.de || x.d>R.ate) return; saldo+=x.v; rows.push(Object.assign({sp:saldo, ord:n++}, x)); });
+  rows=ordenarLinhas(filtrarLinhas(rows));
+  var e=0, s=0; rows.forEach(function(x){ if(x.v>=0) e+=x.v; else s+=-x.v; });
+  return {nome:contaPorId(c).nome, rows:rows, saldo0:saldo0, saldo:saldo, e:e, s:s};
+}
 function pdfLanc(){
   var X=dadosRelLanc(); if(!X){ toast('Espere carregar os lançamentos.','err'); return; }
   toast('Montando o PDF…');
   Promise.all([carregarJsPDF(), logoPDF()]).then(function(res){
-    var logo=res[1], doc=new window.jspdf.jsPDF({orientation:'portrait', unit:'mm', format:'a4'}), W=doc.internal.pageSize.getWidth();
+    var logo=res[1], doc=new window.jspdf.jsPDF({orientation:'portrait', unit:'mm', format:'a4'}), W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight();
     function t(s){ return String(s).replace(/−/g,'-'); }
     function n(v){ return fmtNum(v); }
-    var y=14;
-    if(logo){ var lh=12, lw=lh*logo.w/logo.h; doc.addImage(logo.src,'PNG',14,y-4,lw,lh); }
-    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(30,30,30); doc.text('Lançamentos · '+X.conta, W-14, y+1, {align:'right'});
-    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(100,100,100);
-    doc.text('Período: '+dataBRc(X.R.de)+' a '+dataBRc(X.R.ate), W-14, y+6, {align:'right'});
-    doc.text('Emitido em '+dataBRc(hojeISO())+' por '+nome, W-14, y+10.5, {align:'right'});
-    y=30;
-    if(X.filtros){ doc.setFontSize(8); doc.setTextColor(150,100,50); var fl=doc.splitTextToSize('Filtros: '+X.filtros, W-28); doc.text(fl, 14, y); y+=fl.length*3.6+1; }
-    var K=[['Saldo no início', t(rs(X.D.saldo0))], ['Entradas'+(X.filtros?' (filtradas)':''), n(X.e)], ['Saídas'+(X.filtros?' (filtradas)':''), n(X.s)], ['Saldo no fim', t(rs(X.D.saldo))]], bw=(W-28-9)/4;
-    K.forEach(function(k,i){ var x=14+i*(bw+3); doc.setDrawColor(220,210,195); doc.setFillColor(247,242,235); doc.roundedRect(x,y,bw,15,2,2,'FD');
-      doc.setFontSize(7.5); doc.setTextColor(120,110,100); doc.text(k[0].toUpperCase(), x+3, y+5);
-      doc.setFontSize(11.5); doc.setFont('helvetica','bold'); doc.setTextColor(i===1?46:i===2?192:30, i===1?125:i===2?68:30, i===1?85:i===2?62:30); doc.text(k[1], x+3, y+12); doc.setFont('helvetica','normal'); });
-    var head=['Data'].concat(X.multi?['Conta']:[]).concat(['Descrição','Entrada','Saída','Conta gerencial','Saldo']), o=X.multi?1:0, cs={0:{cellWidth:16}};
-    if(X.multi) cs[1]={cellWidth:18};
-    cs[2+o]={halign:'right',cellWidth:20,textColor:[46,125,85]}; cs[3+o]={halign:'right',cellWidth:20,textColor:[192,68,62]}; cs[4+o]={cellWidth:X.multi?40:38}; cs[5+o]={halign:'right',cellWidth:25};
-    doc.autoTable({
-      startY:y+21, margin:{left:14,right:14},
-      head:[head],
-      body:X.rows.map(function(x){ return [fmtDataBR(x.d)].concat(X.multi?[contaPorId(x.conta).nome]:[]).concat([x.ds, x.v>=0?n(x.v):'', x.v<0?n(-x.v):'', cgPorId(x.cg).nome, t(rs(x.sp))]); }),
-      styles:{font:'helvetica', fontSize:8, cellPadding:1.6, textColor:[35,35,35], lineColor:[230,224,215], lineWidth:0.1},
-      headStyles:{fillColor:[241,236,227], textColor:[90,75,55], fontStyle:'bold', fontSize:7.5},
-      alternateRowStyles:{fillColor:[251,249,246]},
-      columnStyles:cs,
-      didDrawPage:function(){ var p=doc.internal.getNumberOfPages(), H=doc.internal.pageSize.getHeight(); doc.setFontSize(7.5); doc.setTextColor(150,150,150); doc.text('Voox 1956 · Financeiro', 14, H-8); doc.text('Página '+p, W-14, H-8, {align:'right'}); }
-    });
-    var fy=doc.lastAutoTable.finalY+6; if(fy>doc.internal.pageSize.getHeight()-14){ doc.addPage(); fy=20; }
-    doc.setFontSize(8.5); doc.setTextColor(80,80,80); doc.text(n0(X.rows.length)+' lançamento(s) · saldo no fim '+t(rs(X.D.saldo)), 14, fy);
+    function rodape(){ var p=doc.internal.getNumberOfPages(); doc.setFontSize(7.5); doc.setTextColor(150,150,150); doc.text('Voox 1956 · Financeiro', 14, H-8); doc.text('Página '+p, W-14, H-8, {align:'right'}); }
+    function topo(titulo){
+      var y=14;
+      if(logo){ var lh=12, lw=lh*logo.w/logo.h; doc.addImage(logo.src,'PNG',14,y-4,lw,lh); }
+      doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(30,30,30); doc.text('Lançamentos · '+titulo, W-14, y+1, {align:'right'});
+      doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(100,100,100);
+      doc.text('Período: '+dataBRc(X.R.de)+' a '+dataBRc(X.R.ate), W-14, y+6, {align:'right'});
+      doc.text('Emitido em '+dataBRc(hojeISO())+' por '+nome, W-14, y+10.5, {align:'right'});
+      y=30;
+      if(X.filtros){ doc.setFontSize(8); doc.setTextColor(150,100,50); var fl=doc.splitTextToSize('Filtros: '+X.filtros, W-28); doc.text(fl, 14, y); y+=fl.length*3.6+1; }
+      return y;
+    }
+    function cards(y, d){
+      var K=[['Saldo no início', t(rs(d.saldo0))], ['Entradas'+(X.filtros?' (filtradas)':''), n(d.e)], ['Saídas'+(X.filtros?' (filtradas)':''), n(d.s)], ['Saldo no fim', t(rs(d.saldo))]], bw=(W-28-9)/4;
+      K.forEach(function(k,i){ var x=14+i*(bw+3); doc.setDrawColor(220,210,195); doc.setFillColor(247,242,235); doc.roundedRect(x,y,bw,15,2,2,'FD');
+        doc.setFontSize(7.5); doc.setTextColor(120,110,100); doc.text(k[0].toUpperCase(), x+3, y+5);
+        doc.setFontSize(11.5); doc.setFont('helvetica','bold'); doc.setTextColor(i===1?46:i===2?192:30, i===1?125:i===2?68:30, i===1?85:i===2?62:30); doc.text(k[1], x+3, y+12); doc.setFont('helvetica','normal'); });
+      return y+21;
+    }
+    var estilo={font:'helvetica', fontSize:8, cellPadding:1.6, textColor:[35,35,35], lineColor:[230,224,215], lineWidth:0.1}, cab={fillColor:[241,236,227], textColor:[90,75,55], fontStyle:'bold', fontSize:7.5}, alt={fillColor:[251,249,246]};
+    function tabela(y, rows, comConta){
+      var head=['Data'].concat(comConta?['Conta']:[]).concat(['Descrição','Entrada','Saída','Conta gerencial','Saldo']), o=comConta?1:0, cs={0:{cellWidth:16}};
+      if(comConta) cs[1]={cellWidth:18};
+      cs[2+o]={halign:'right',cellWidth:20,textColor:[46,125,85]}; cs[3+o]={halign:'right',cellWidth:20,textColor:[192,68,62]}; cs[4+o]={cellWidth:comConta?40:38}; cs[5+o]={halign:'right',cellWidth:25};
+      doc.autoTable({ startY:y, margin:{left:14,right:14, bottom:16}, head:[head],
+        body:rows.map(function(x){ return [fmtDataBR(x.d)].concat(comConta?[contaPorId(x.conta).nome]:[]).concat([x.ds, x.v>=0?n(x.v):'', x.v<0?n(-x.v):'', cgPorId(x.cg).nome, t(rs(x.sp))]); }),
+        styles:estilo, headStyles:cab, alternateRowStyles:alt, columnStyles:cs, didDrawPage:rodape });
+      return doc.lastAutoTable.finalY+6;
+    }
+    function fim(fy, txt){ if(fy>H-14){ doc.addPage(); rodape(); fy=20; } doc.setFontSize(8.5); doc.setTextColor(80,80,80); doc.text(txt, 14, fy); }
+    if(!X.multi){
+      var y=cards(topo(X.conta), {saldo0:X.D.saldo0, e:X.e, s:X.s, saldo:X.D.saldo});
+      fim(tabela(y, X.rows, false), n0(X.rows.length)+' lançamento(s) · saldo no fim '+t(rs(X.D.saldo)));
+    } else {
+      // 1ª folha: resumo de todas as contas; depois cada conta começa numa folha nova
+      var C=contasSel().map(function(c){ return linhasContaLanc(X.R, c); });
+      var y0=cards(topo(X.conta), {saldo0:X.D.saldo0, e:X.e, s:X.s, saldo:X.D.saldo});
+      doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(60,50,40); doc.text('Resumo por conta', 14, y0+2); doc.setFont('helvetica','normal');
+      doc.autoTable({ startY:y0+5, margin:{left:14,right:14}, head:[['Conta','Saldo no início','Entradas','Saídas','Saldo no fim','Lançamentos']],
+        body:C.map(function(d){ return [d.nome, t(rs(d.saldo0)), n(d.e), n(d.s), t(rs(d.saldo)), n0(d.rows.length)]; }).concat([['Total', t(rs(X.D.saldo0)), n(X.e), n(X.s), t(rs(X.D.saldo)), n0(X.rows.length)]]),
+        styles:Object.assign({}, estilo, {fontSize:9, cellPadding:2.2}), headStyles:cab, alternateRowStyles:alt,
+        columnStyles:{1:{halign:'right'},2:{halign:'right',textColor:[46,125,85]},3:{halign:'right',textColor:[192,68,62]},4:{halign:'right'},5:{halign:'right'}},
+        didParseCell:function(h){ if(h.section==='body' && h.row.index===C.length){ h.cell.styles.fontStyle='bold'; h.cell.styles.fillColor=[241,236,227]; } },
+        didDrawPage:rodape });
+      doc.setFontSize(8.5); doc.setTextColor(120,110,100); doc.text('Os lançamentos de cada conta vêm nas folhas seguintes, uma conta por folha nova.', 14, doc.lastAutoTable.finalY+7);
+      C.forEach(function(d){
+        doc.addPage();
+        var y=cards(topo(d.nome), d);
+        if(!d.rows.length){ doc.setFontSize(9); doc.setTextColor(120,120,120); doc.text('Nenhum lançamento desta conta no período.', 14, y+4); rodape(); return; }
+        fim(tabela(y, d.rows, false), d.nome+': '+n0(d.rows.length)+' lançamento(s) · saldo no fim '+t(rs(d.saldo)));
+      });
+    }
     doc.save(nomeArqLanc(X,'pdf'));
   }).catch(function(e){ toast('Não gerou o PDF: '+(e.message||e),'err'); });
 }
@@ -4418,7 +4455,7 @@ function renderGuia(){
     h+='<h2 id="g5">Para a gestão</h2><p>Estas telas só aparecem para admin e gerente. A recepção nunca vê valores.</p>'+tab(['Tela','O que mostra'],[
       ['Envios de hoje (gestão)','No fim da tela: nome e preço dos combos, data final, meta por dia de cada lista e as mensagens. Meta 0 desliga a lista'],
       ['Envio pela API oficial (gestão)','Em Envios de hoje, botão "Enviar os N de hoje pela API": o robô manda sozinho a cada 10 minutos com o modelo aprovado pela Meta. Ligar, desligar, máximo por dia e nomes dos modelos ficam no fim da tela'],
-      ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa (Itamar, Gisele, Carliana): quantas mantivemos, com quem voltaram e quem ainda não voltou. A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Por enquanto só gestão vê'],
+      ['Clientes de quem saiu','Clientes das profissionais que deixaram a casa (Itamar, Gisele, Carliana): quantas mantivemos, com quem voltaram e quem ainda não voltou. A mensagem não cita quem saiu; se a cliente perguntar, use as frases prontas da tela. Em "quem atende agora", vários nomes dividem as clientes; um nome com o serviço entre parênteses, como "A Vivian (podologia)", fica só com as clientes daquele serviço. Por enquanto só gestão vê'],
       ['Painel','Faturamento, ticket, comparação com o ano passado e a Previsão pela agenda: % da agenda preenchida na semana passada, nesta e nas próximas, por semana, mês e profissional'],
       ['Resumo da semana','A semana numa página, para olhar toda segunda'],
       ['Contatos da recepção','Quantas vezes cada campanha foi usada, por quem, com quais clientes e quantas agendaram depois. Tem Excel'],
@@ -4446,6 +4483,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Como sai o PDF dos lançamentos?','Em Lançamentos, "Baixar PDF" gera o relatório do período e dos filtros da tela. Com mais de uma conta marcada, a primeira folha traz o resumo por conta (saldo no início, entradas, saídas e saldo no fim) e cada conta começa numa folha nova, com o saldo parcial só dela. Com uma conta só, sai direto a tabela dela.'],
      ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial. Ao escolher a conta gerencial na lista, ou apertar Tab ou Enter nela, o lançamento é gravado e uma linha nova já abre embaixo. Atalho: Ctrl+F copia o que está na célula de cima (mesma coluna).'],
      ['Como atualizo o financeiro com a planilha do Excel?','Em Lançamentos, botão Importar planilha (.xlsx), só para administração. Mande a planilha inteira: o app lê as abas Caixa, Bradesco e Banrisul, usa o Saldo Parcial da última linha como saldo e SUBSTITUI tudo o que já estava no app. Antes de gravar, ele mostra um resumo com avisos (linhas sem data, datas fora de ordem corrigidas, contas gerenciais novas) e pede confirmação.'],
      ['O que é o envio pela API?','É o envio oficial do WhatsApp, sem risco de bloqueio por volume. A gestão aperta "Enviar pela API" em Envios de hoje e o robô manda as mensagens. Cada uma custa cerca de R$ 0,35. As respostas das clientes chegam no WhatsApp da recepção como sempre, e quem apertar "Parar promoções" sai das listas sozinha.'],
@@ -4646,10 +4684,16 @@ function expProf(k){ return EXP.profs.filter(function(p){ return p.p===k; })[0]|
 function expNova(k){ var c=(EXP.cfg||[]).filter(function(x){ return chaveTxt(x.p)===k; })[0]; return (c&&c.nova)||(expProf(k).nova)||''; }
 // mais de um nome (separados por vírgula ou /): cada cliente recebe sempre o mesmo, e as clientes se dividem entre eles
 function expNovas(k){ return String(expNova(k)||'').split(/[,\/;]/).map(function(x){ return x.trim(); }).filter(Boolean); }
-function expNovaDe(k, ci){ var L=expNovas(k); if(!L.length) return ''; if(L.length===1) return L[0];
-  var chave=k+'|'+EXP.L.length; if(!EXP._ordem || EXP._ordem.k!==chave){ EXP._ordem={k:chave, m:{}}; } var m=EXP._ordem.m;
-  if(!m[k]){ m[k]={}; EXP.L.filter(function(x){ return x.x===k; }).map(function(x){ return String(x.ci); }).sort().forEach(function(c,i){ m[k][c]=i; }); }
-  var i=m[k][String(ci)]; if(i==null) i=0; return L[i%L.length]; }
+// nome com serviço entre parênteses, ex.: "A Vivian (podologia)": só recebe as clientes daquele serviço (e essas clientes só recebem esse nome)
+function expTagN(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+function expGrupo(L, s){ var sv=expTagN(s), com=[], sem=[]; L.forEach(function(n){ var m=n.match(/^(.*?)\s*\(([^)]*)\)\s*$/); if(m) com.push({n:m[1].trim(), t:expTagN(m[2]).trim()}); else sem.push(n); });
+  var hit=com.filter(function(o){ return o.t && sv.indexOf(o.t)>=0; }); if(hit.length) return {g:'t:'+hit.map(function(o){return o.t;}).join('+'), L:hit.map(function(o){ return o.n; })};
+  return {g:'geral', L:sem.length?sem:com.map(function(o){ return o.n; })}; }
+function expNovaDe(k, ci){ var L=expNovas(k); if(!L.length) return '';
+  var x=(EXP.L||[]).filter(function(y){ return y.x===k && String(y.ci)===String(ci); })[0], G=expGrupo(L, x&&x.s); L=G.L; if(!L.length) return ''; if(L.length===1) return L[0];
+  var chave=k+'|'+EXP.L.length+'|'+expNova(k); if(!EXP._ordem || EXP._ordem.k!==chave){ EXP._ordem={k:chave, m:{}}; } var m=EXP._ordem.m, mk=k+'|'+G.g;
+  if(!m[mk]){ m[mk]={}; var todos=expNovas(k); EXP.L.filter(function(y){ return y.x===k && expGrupo(todos, y.s).g===G.g; }).map(function(y){ return String(y.ci); }).sort().forEach(function(c,i){ m[mk][c]=i; }); }
+  var i=m[mk][String(ci)]; if(i==null) i=0; return L[i%L.length]; }
 function setExpF(f){ EXP.f=f; LIM.exprof=0; renderExProf(); }
 function setExpP(p){ EXP.p=EXP.p===p?'':p; LIM.exprof=0; renderExProf(); }
 function renderExProf(){
@@ -4680,7 +4724,7 @@ function renderExProf(){
     +'<li>Se insistir em saber onde está: “Isso eu não sei te informar, mas aqui a gente continua com o mesmo cuidado de sempre. Quer marcar?”</li></ul></details>';
   h+='<details class="card msgcard" style="margin-top:14px"><summary>Mensagem do WhatsApp'+(gest?' e quem atende agora':'')+'</summary>';
   if(gest){
-    h+='<div class="khint" style="margin:10px 0 6px">Para cada profissional que saiu, escreva quem atende as clientes dela agora (vai no lugar de <b>{nova}</b>). Ex.: "A Tatiana". <b>Mais de uma pessoa?</b> Separe por vírgula ("A Tatiana, A Gilmara"): o app divide as clientes entre elas, e cada cliente recebe sempre o mesmo nome.</div><div class="pac-f">';
+    h+='<div class="khint" style="margin:10px 0 6px">Para cada profissional que saiu, escreva quem atende as clientes dela agora (vai no lugar de <b>{nova}</b>). Ex.: "A Tatiana". <b>Mais de uma pessoa?</b> Separe por vírgula ("A Tatiana, A Gilmara"): o app divide as clientes entre elas, e cada cliente recebe sempre o mesmo nome. <b>Só faz um serviço?</b> Coloque o serviço entre parênteses ("A Vivian (podologia)"): ela recebe só as clientes daquele serviço.</div><div class="pac-f">';
     (EXP.cfg&&EXP.cfg.length?EXP.cfg:EXP.profs).forEach(function(c,i){ h+='<label>'+esc(nomeProf(expProf(chaveTxt(c.p)).nome||c.p))+'<input id="exn-'+i+'" data-p="'+esc(c.p)+'" type="text" value="'+esc(expNova(chaveTxt(c.p)))+'" placeholder="A Tatiana, A Gilmara"></label>'; });
     h+='<label>Incluir quem saiu (nome na agenda do Zelo)<input id="exn-novo" type="text" placeholder="ex.: FULANA"></label></div><div class="fbar" style="margin:8px 0 14px"><span class="khint">A lista de uma profissional nova aparece na próxima rodada completa do robô.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarExCfg()">Salvar</button></div>';
   }
