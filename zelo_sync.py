@@ -1720,8 +1720,9 @@ def gravar_ex_prof(db, d, fones):
 # ---------------------------------------------------------------- combos do mês (listas para a tela "Envios de hoje")
 
 def gravar_combos(db, d, docs_cli, fones):
-    """Clientes de unha que vêm com frequência (2+ visitas em 90 dias), sem horário marcado, separadas por
-    o que nunca fizeram aqui: cabelo (combo escova + mão) ou depilação (combo pé, mão e virilha).
+    """Clientes de unha (veio pelo menos 1 vez nos últimos 6 meses e já fez unha aqui), sem horário marcado,
+    separadas pelo que NÃO fizeram nos últimos 6 meses: cabelo (combo escova + mão) ou depilação
+    (combo pé, mão e virilha). Quem fez cabelo/depilação há mais de 6 meses também entra.
     Grava voox_combo/lista {itens:[{ci,n,cel,a:['cab','dep'],q,ult}]} — sem valores; a recepção lê."""
     hoje = d["hoje"]
     meta = docs_cli.get("meta") or {}
@@ -1731,7 +1732,7 @@ def gravar_combos(db, d, docs_cli, fones):
         return
     area_sd = [area_ex(s) for s in sd]
     futuros = {str((f.get("cliente") or {}).get("id")) for f in d["futuros"] if f.get("cliente")}
-    lim90 = (hoje - dt.timedelta(days=90)).strftime("%y%m%d")
+    lim6m = (hoje - dt.timedelta(days=183)).strftime("%y%m%d")
     itens = []
     for k, dd in docs_cli.items():
         if k == "meta":
@@ -1741,20 +1742,21 @@ def gravar_combos(db, d, docs_cli, fones):
             nome = it.get("n") or ""
             if not cid or cid in futuros or EH_CRIANCA.search(nome) or EXCLUIR_NOMES.search(nome):
                 continue
-            areas = {area_sd[j] for j in (it.get("sv") or []) if 0 <= j < len(area_sd)}
+            areas_sempre = {area_sd[j] for j in (it.get("sv") or []) if 0 <= j < len(area_sd)}
+            recentes, areas_6m = [], set()
             for v in it.get("vs") or []:
                 p = v.split(",")
+                if v[:6] < lim6m:
+                    continue
+                recentes.append(v)
                 if len(p) >= 3 and p[2].isdigit() and int(p[2]) < len(area_sd):
-                    areas.add(area_sd[int(p[2])])
-            if "unha" not in areas:
+                    areas_6m.add(area_sd[int(p[2])])
+            if not recentes or ("unha" not in areas_sempre and "unha" not in areas_6m):
                 continue
-            q90 = sum(1 for v in it.get("vs") or [] if v[:6] >= lim90)
-            if q90 < 2:
-                continue
-            alvo = [a for a in ("cab", "dep") if a not in areas]
+            alvo = [a for a in ("cab", "dep") if a not in areas_6m]
             if not alvo:
                 continue
-            itens.append({"ci": cid, "n": nome, "cel": it.get("c") or "", "a": alvo, "q": q90, "ult": it.get("u") or ""})
+            itens.append({"ci": cid, "n": nome, "cel": it.get("c") or "", "a": alvo, "q": len(recentes), "ult": it.get("u") or ""})
     itens.sort(key=lambda x: (x["q"], x["ult"]), reverse=True)
     for x in itens[:1500]:
         if not x["cel"]:
