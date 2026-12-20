@@ -2281,6 +2281,151 @@ def gravar_paineis_prof(z, db, d):
 
 # ---------------------------------------------------------------- modo rápido (a cada 15 min no horário de funcionamento)
 
+# ---------------------------------------------------------------- resultado das campanhas (só o João vê)
+CAMP_AREA = {"unha": r"MANICURE|PEDICURE|PODOLOG|UNHA|ESMALT|MAOS|PES\b|FRANCESINHA",
+             "dep": r"DEPILA|SOBRANCELHA|BUCO|VIRILHA|AXILA|CILIO",
+             }
+COMBO_ITENS = {"c2": [("mão", r"MANICURE"), ("pé", r"PEDICURE"), ("virilha", r"VIRILHA")],
+               "c1": [("escova", r"ESCOVA"), ("lavado", r"LAVADO"), ("mão", r"MANICURE")]}
+
+
+def gravar_campanhas(z, db, hoje):
+    """Cruza quem recebeu mensagem (combos e clientes antigas) com os horários do Zelo a partir do dia do envio.
+    Grava voox_campanhas/resumo (regra do Firestore: só o João lê). Nada de nome no log (o log do GitHub é público)."""
+    def dia(x):
+        return str(x or "")[:10]
+    combo = {}
+    for doc in db.collection("voox_combo_ctrl").stream():
+        x = doc.to_dict() or {}
+        if x.get("camp") in ("c1", "c2") and dia(x.get("em")):
+            combo[doc.id] = {"camp": x["camp"], "env": dia(x.get("em"))}
+    antiga = {}
+    for doc in db.collection("voox_exprof_ctrl").stream():
+        x = doc.to_dict() or {}
+        if dia(x.get("chamadaEm")):
+            antiga[doc.id] = {"env": dia(x.get("chamadaEm"))}
+    ex_de = {}
+    for it in (db.collection("voox_exprof").document("lista").get().to_dict() or {}).get("itens") or []:
+        ex_de.setdefault(str(it.get("ci")), it.get("x") or "")
+    cup = {"usados": 0, "ci": set()}
+    for doc in db.collection("voox_cupons").where("camp", "==", "exprof").stream():
+        x = doc.to_dict() or {}
+        if x.get("usado"):
+            cup["usados"] += 1
+            cup["ci"].add(str(x.get("ci")))
+    datas = [v["env"] for v in list(combo.values()) + list(antiga.values())]
+    ini = dt.date.fromisoformat(min(datas)) if datas else hoje.replace(day=1)
+    ini = min(ini, hoje.replace(day=1))
+    campos = "dataHora,status,cliente(id,nome),servico(id,nome),profissional(nomeAgenda)"
+    ags = z.agendamentos(ini, hoje, STATUS_PAGO, campos) + z.agendamentos(hoje, hoje + dt.timedelta(days=75), STATUS_FUTURO, campos)
+    por_cli, nomes = defaultdict(list), {}
+    for a in ags:
+        c = a.get("cliente") or {}
+        if not c.get("id") or not a.get("dataHora"):
+            continue
+        cid = str(c["id"])
+        nomes[cid] = limpa_nome(c.get("nome"))
+        por_cli[cid].append({"d": a["dataHora"][:10], "s": limpa_serv((a.get("servico") or {}).get("nome")),
+                             "p": re.sub(r"\s*\(.*$", "", (a.get("profissional") or {}).get("nomeAgenda") or "").strip().title(),
+                             "pago": a.get("status") == STATUS_PAGO})
+
+    def eh_combo(s):
+        return "COMBO DEZ" in sem_acento(s).upper()
+
+    def area(s):
+        t = sem_acento(s).upper()
+        for k, rx in CAMP_AREA.items():
+            if re.search(rx, t):
+                return k
+        return "cab"
+
+    def resumo_txt(lst):
+        por_dia = defaultdict(list)
+        for a in lst:
+            por_dia[a["d"]].append(a)
+        partes = []
+        for d0 in sorted(por_dia)[:3]:
+            L = por_dia[d0]
+            sv = ", ".join(dict.fromkeys(a["s"].lower() for a in L))
+            pr = ", ".join(dict.fromkeys(a["p"] for a in L if a["p"]))
+            partes.append(f"{d0[8:10]}/{d0[5:7]}: {sv}" + (f" com {pr}" if pr else ""))
+        return " · ".join(partes)
+
+    def faltando(lst, camp):
+        tem = " ".join(sem_acento(a["s"]).upper() for a in lst)
+        return [n for n, rx in COMBO_ITENS[camp] if not re.search(rx, tem)]
+
+    def qual_combo(lst):
+        t = " ".join(sem_acento(a["s"]).upper() for a in lst)
+        return "c1" if re.search(r"ESCOVA|LAVADO", t) else "c2"
+
+    linhas = {k: {"rec": 0, "combo": 0, "outro": 0, "vieram": 0} for k in ("c1", "c2", "ex")}
+    L, vistos_combo = [], set()
+    for cid, info in combo.items():
+        k = info["camp"]
+        linhas[k]["rec"] += 1
+        depois = [a for a in por_cli.get(cid, []) if a["d"] >= info["env"]]
+        cmb = [a for a in depois if eh_combo(a["s"])]
+        alvo = [a for a in depois if not eh_combo(a["s"]) and area(a["s"]) != "unha"]
+        dias = defaultdict(list)
+        for a in depois:
+            dias[a["d"]].append(a)
+        parecido = [lst for lst in dias.values() if not faltando(lst, k)] if not cmb else []
+        if parecido:
+            # marcou os 3 serviços do combo no mesmo dia, mas com preço normal
+            lst = parecido[0]
+            linhas[k]["outro"] += 1
+            linhas[k]["vieram"] += any(a["pago"] for a in lst)
+            L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "outro", "camp": k, "env": info["env"], "txt": resumo_txt(lst) + " (preço normal)",
+                      "at": f"Conferir: parece combo {k[1]}", "pago": all(a["pago"] for a in lst)})
+            continue
+        if not cmb and not alvo:
+            continue
+        if cmb:
+            vistos_combo.add(cid)
+            linhas[k]["combo"] += 1
+            kk = qual_combo(cmb)
+            falta = faltando([a for a in depois if a["d"] in {b["d"] for b in cmb}], kk)
+            L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "combo", "camp": k, "cb": kk, "env": info["env"], "txt": resumo_txt(cmb + [a for a in depois if a["d"] in {b["d"] for b in cmb} and a not in cmb]),
+                      "at": ("Combo incompleto: falta " + ", ".join(falta)) if falta else "", "pago": all(a["pago"] for a in cmb)})
+        else:
+            linhas[k]["outro"] += 1
+            L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "outro", "camp": k, "env": info["env"], "txt": resumo_txt(alvo),
+                      "at": "", "pago": all(a["pago"] for a in alvo)})
+        linhas[k]["vieram"] += any(a["pago"] for a in (cmb or alvo))
+    # quem marcou serviço COMBO DEZ sem ter recebido mensagem pela lista
+    for cid, lst in por_cli.items():
+        cmb = [a for a in lst if eh_combo(a["s"]) and a["d"] >= "2026-12-01"]
+        if not cmb or cid in vistos_combo:
+            continue
+        kk = qual_combo(cmb)
+        falta = faltando([a for a in lst if a["d"] in {b["d"] for b in cmb}], kk)
+        L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "combo", "camp": "", "cb": kk, "env": "", "txt": resumo_txt([a for a in lst if a["d"] in {b["d"] for b in cmb}]),
+                  "at": ("Combo incompleto: falta " + ", ".join(falta)) if falta else "", "pago": all(a["pago"] for a in cmb)})
+    for cid, info in antiga.items():
+        linhas["ex"]["rec"] += 1
+        depois = [a for a in por_cli.get(cid, []) if a["d"] >= info["env"]]
+        if not depois:
+            continue
+        linhas["ex"]["outro"] += 1
+        linhas["ex"]["vieram"] += any(a["pago"] for a in depois)
+        L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "antiga", "camp": "ex", "env": info["env"], "x": (ex_de.get(cid) or "").title(),
+                  "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois), "cup": cid in cup["ci"]})
+    L.sort(key=lambda x: (0 if x["at"] else 1, {"combo": 0, "antiga": 1, "outro": 2}[x["t"]], x["n"]))
+    combos_tot = sum(1 for x in L if x["t"] == "combo")
+    doc = {"atualizadoEm": dt.datetime.now(TZ).isoformat(timespec="minutes"),
+           "linhas": linhas, "L": L[:500],
+           "k": {"combo": combos_tot, "c1": sum(1 for x in L if x["t"] == "combo" and x.get("cb") == "c1"),
+                 "c2": sum(1 for x in L if x["t"] == "combo" and x.get("cb") == "c2"),
+                 "outro": linhas["c1"]["outro"] + linhas["c2"]["outro"],
+                 "antigas": linhas["ex"]["outro"], "antigasRec": linhas["ex"]["rec"], "cupUsados": cup["usados"]}}
+    if DRY:
+        log(f"Campanhas (dry): {doc['k']}")
+        return
+    db.collection("voox_campanhas").document("resumo").set(doc)
+    log(f"Campanhas: {doc['k']['combo']} combo · {doc['k']['outro']} outro serviço · {doc['k']['antigas']} antigas")
+
+
 def main_rapido():
     """só o que muda durante o dia: faturamento de hoje, confirmações, pós-atendimento e horários vagos"""
     user, pwd = os.environ.get("ZELO_USER"), os.environ.get("ZELO_PASS")
@@ -2317,7 +2462,8 @@ def main_rapido():
                       ("Previsão", lambda: gravar_previsao(z, db, d, rapido=True)),
                       ("Pacotes", lambda: gravar_pacotes(db, d["pagos"], hoje - dt.timedelta(days=5))),
                       ("Indicações", lambda: gravar_indicacoes(db, d["pagos"])),
-                      ("Agendamentos novos", lambda: gravar_agendamentos_novos(db, d))):
+                      ("Agendamentos novos", lambda: gravar_agendamentos_novos(db, d)),
+                      ("Campanhas", lambda: gravar_campanhas(z, db, hoje))):
         try:
             fn()
         except Exception as e:
@@ -2397,6 +2543,7 @@ def main():
                       ("Reativação 24m", lambda: gravar_reativ_lista(db, d, docs_cli)),
                       ("Quem saiu", lambda: gravar_ex_prof(db, d, fones)),
                       ("Combos", lambda: gravar_combos(db, d, docs_cli, fones)),
+                      ("Campanhas", lambda: gravar_campanhas(z, db, d["hoje"])),
                       ("VIP", lambda: gravar_vip(db, d, docs_cli)),
                       ("Clientes", lambda: gravar_clientes(z, db, d, resumo, {k: v for k, v in fones.c.items() if v})),
                       ("Serviços", lambda: gravar_servicos(z, db, d["hoje"], d["precos"], resumo)),
