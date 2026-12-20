@@ -3416,6 +3416,52 @@ function pdfLanc(){
   }).catch(function(e){ toast('Não gerou o PDF: '+(e.message||e),'err'); });
 }
 
+// ================================================================ RESULTADO DAS CAMPANHAS (só o João vê)
+// voox_campanhas/resumo {atualizadoEm, k:{combo,c1,c2,outro,antigas,antigasRec,cupUsados}, linhas:{c1,c2,ex:{rec,combo,outro,vieram}}, L:[{ci,n,t:'combo'|'outro'|'antiga',camp,cb,env,txt,at,pago,x,cup}]}
+// Montado pelo robô (rodada completa e botão Atualizar agora). Regra do Firestore: leitura só pelos e-mails do João.
+var CAMP={ok:false, d:null, erro:'', aba:'todas', fechado:false};
+var CAMP_DONO=['joaorjt@gmail.com','joao.ricardo@montecastelo.ind.br'];
+function souJoao(){ return CAMP_DONO.indexOf(String(email||'').toLowerCase())>=0; }
+function setCampAba(k){ CAMP.aba=k; LIM.camp=0; renderEnvHoje(); }
+function campHTML(){
+  if(!souJoao()) return '';
+  var h='<div class="card" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><div style="font-size:16px;font-weight:700">Resultado das campanhas</div>';
+  var d=CAMP.d;
+  h+='<div class="khint">'+(d?'Quem recebeu mensagem e marcou ou veio depois · atualizado pelo robô '+esc(dataBR(d.atualizadoEm)+' às '+String(d.atualizadoEm||'').slice(11,16)):'Só você vê este quadro')+'</div></div>';
+  h+='<button class="btn btn-sm btn-ghost" onclick="CAMP.fechado=!CAMP.fechado;renderEnvHoje()">'+(CAMP.fechado?'Mostrar':'Esconder')+'</button></div>';
+  if(CAMP.fechado) return h+'</div>';
+  if(!CAMP.ok) return h+'<div class="empty">Carregando…</div></div>';
+  if(CAMP.erro) return h+'<div class="empty">Sem permissão para ler o resultado ('+esc(CAMP.erro)+'). Publique a regra nova do Firestore.</div></div>';
+  if(!d) return h+'<div class="empty">O resultado aparece depois da próxima rodada do robô. Aperte <b>↻ Atualizar agora</b> no canto de cima e espere uns 3 minutos.</div></div>';
+  var k=d.k||{}, Ln=d.linhas||{}, L=d.L||[];
+  function pc(a,b){ return b?Math.round(a*100/b)+'%':'–'; }
+  h+='<div class="grid kpis k3" style="margin-top:14px">'
+    +'<div class="card"><div class="klabel">Marcaram o combo</div><div class="kval">'+n0(k.combo||0)+'</div><div class="khint">combo 1: '+n0(k.c1||0)+' · combo 2: '+n0(k.c2||0)+'</div></div>'
+    +'<div class="card"><div class="klabel">Marcaram serviço normal</div><div class="kval" style="color:var(--amber)">'+n0(k.outro||0)+'</div><div class="khint">receberam combo e marcaram cabelo ou depilação</div></div>'
+    +'<div class="card"><div class="klabel">Clientes antigas de volta</div><div class="kval" style="color:var(--green)">'+n0(k.antigas||0)+'</div><div class="khint">de '+n0(k.antigasRec||0)+' que receberam · cupom usado: '+n0(k.cupUsados||0)+'</div></div></div>';
+  var T=[['c1','Combo 1 · escova + lavado + mão'],['c2','Combo 2 · mão + pé + virilha'],['ex','Clientes antigas']];
+  h+='<div class="tw" style="margin-top:12px"><div class="tscroll rolax"><table><thead><tr><th>Campanha</th><th class="r">Receberam</th><th class="r">Marcaram combo</th><th class="r">Marcaram outro serviço</th><th class="r">Já vieram</th><th class="r">Retorno</th></tr></thead><tbody>';
+  T.forEach(function(t){ var x=Ln[t[0]]||{rec:0,combo:0,outro:0,vieram:0}; h+='<tr><td>'+t[1]+'</td><td class="r">'+n0(x.rec)+'</td><td class="r">'+(t[0]==='ex'?'–':n0(x.combo))+'</td><td class="r">'+n0(x.outro)+'</td><td class="r">'+n0(x.vieram)+'</td><td class="r" style="color:var(--green);font-weight:700">'+pc((x.combo||0)+(x.outro||0), x.rec)+'</td></tr>'; });
+  h+='</tbody></table></div></div>';
+  var F={todas:function(){ return true; }, atencao:function(x){ return !!x.at; }, combo:function(x){ return x.t==='combo'; }, outro:function(x){ return x.t==='outro'; }, antiga:function(x){ return x.t==='antiga'; }};
+  var nomes={todas:'Todas', atencao:'Atenção', combo:'Combo', outro:'Serviço normal', antiga:'Clientes antigas'};
+  h+='<div class="seg" style="margin-top:14px;max-width:100%;overflow-x:auto">'+Object.keys(F).map(function(a){ var q=L.filter(F[a]).length; return '<button class="'+(CAMP.aba===a?'on':'')+'" onclick="setCampAba(\''+a+'\')">'+nomes[a]+' ('+q+')</button>'; }).join('')+'</div>';
+  var M=L.filter(F[CAMP.aba]||F.todas), lim=limDe('camp',8);
+  if(!M.length) h+='<div class="empty">Ninguém nesta aba ainda.</div>';
+  else h+='<div class="rlist" style="margin-top:10px">'+M.slice(0,lim).map(campLinha).join('')+'</div>'+maisHTML('camp', M.length, 8, 'renderEnvHoje()');
+  h+='<div class="nota">"Marcou depois" considera horários com data a partir do dia da mensagem. O Zelo não informa quando o horário foi criado, então algumas podem ter marcado antes. Em "Serviço normal" só entram cabelo e depilação, porque unha elas já faziam. O botão <b>↻ Atualizar agora</b> também atualiza este quadro.</div></div>';
+  return h;
+}
+function campLinha(x){
+  var CN={c1:'combo 1', c2:'combo 2', ex:'clientes antigas'};
+  var orig=x.t==='antiga' ? 'cliente antiga'+(x.x?' ('+esc(x.x)+')':'')+' · mensagem em '+dataBR(x.env)
+    : x.env ? 'recebeu '+CN[x.camp]+' em '+dataBR(x.env) : 'marcou o combo sem mensagem da lista';
+  var pill=x.at ? '<span class="pill p-warn">'+esc(x.at)+'</span>'
+    : x.t==='combo' ? '<span class="pill p-ok">'+(x.pago?'Fez o combo':'Combo marcado')+'</span>'
+    : '<span class="pill '+(x.pago?'p-ok':'p-mut')+'">'+(x.pago?'Veio':'Marcada')+(x.cup?' · cupom usado':'')+'</span>';
+  return '<div class="rrow" style="--c:'+(x.at?'var(--amber)':x.t==='combo'?'var(--green)':'var(--primary)')+'"><div><div class="nm">'+lkCli(x.ci,x.n)+'</div><div class="info">'+orig+' · '+esc(x.txt||'')+'</div></div><div class="acts">'+pill+'</div></div>';
+}
+
 // ================================================================ IMPORTAR A PLANILHA DO EXCEL
 // Lê as abas com o nome das contas (Caixa, Bradesco, Banrisul): cabeçalho Data | Descrição | Vlr Entrada | Vlr Saída | Conta Gerencial.
 // O saldo de cada conta vem do "Saldo Parcial" da última linha importada (ou do SALDO ATUAL do topo, se não houver a coluna).
@@ -4483,6 +4529,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Resultado das campanhas (só João)','No topo de Envios de hoje, só para o João: quantas clientes marcaram o combo, quantas receberam o combo e marcaram cabelo ou depilação pelo preço normal, e quantas clientes antigas voltaram (com cupom usado). A aba Atenção mostra o que a recepção precisa conferir, como combo incompleto ou os 3 serviços do combo lançados com preço normal. Atualiza nas rodadas do robô e no botão ↻ Atualizar agora.'],
      ['Como sai o PDF dos lançamentos?','Em Lançamentos, "Baixar PDF" gera o relatório do período e dos filtros da tela. Com mais de uma conta marcada, a primeira folha traz o resumo por conta (saldo no início, entradas, saídas e saldo no fim) e cada conta começa numa folha nova, com o saldo parcial só dela. Com uma conta só, sai direto a tabela dela.'],
      ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial. Ao escolher a conta gerencial na lista, ou apertar Tab ou Enter nela, o lançamento é gravado e uma linha nova já abre embaixo. Atalho: Ctrl+F copia o que está na célula de cima (mesma coluna).'],
      ['Como atualizo o financeiro com a planilha do Excel?','Em Lançamentos, botão Importar planilha (.xlsx), só para administração. Mande a planilha inteira: o app lê as abas Caixa, Bradesco e Banrisul, usa o Saldo Parcial da última linha como saldo e SUBSTITUI tudo o que já estava no app. Antes de gravar, ele mostra um resumo com avisos (linhas sem data, datas fora de ordem corrigidas, contas gerenciais novas) e pede confirmação.'],
@@ -4791,6 +4838,7 @@ function assinarCombos(){
   unsubs.push(db.collection('voox_combo').doc('lista').onSnapshot(function(s){ var d=s.exists?s.data():null; CMB.semDoc=!d; CMB.L=(d&&d.itens)||[]; CMB.atualizadoEm=(d&&d.atualizadoEm)||''; CMB.ok=true; contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(e){ CMB.erro=e.code||e.message; CMB.ok=true; if(viewAtual==='envhoje') renderEnvHoje(); }));
   unsubs.push(db.collection('voox_combo_ctrl').limit(5000).onSnapshot(function(s){ CMB.ctrl={}; s.forEach(function(d){ CMB.ctrl[d.id]=d.data(); }); contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(){}));
   unsubs.push(db.collection('voox_config').doc('combos').onSnapshot(function(s){ CMB.cfg=s.exists?s.data():{}; contarEnvHoje(); if(viewAtual==='envhoje') renderEnvHoje(); }, function(){}));
+  if(souJoao()) unsubs.push(db.collection('voox_campanhas').doc('resumo').onSnapshot(function(s){ CAMP.ok=true; CAMP.erro=''; CAMP.d=s.exists?s.data():null; if(viewAtual==='envhoje') renderEnvHoje(); }, function(e){ CAMP.ok=true; CAMP.erro=e.code||e.message; if(viewAtual==='envhoje') renderEnvHoje(); }));
 }
 function ehHojeISO(t){ if(!t) return false; var d=new Date(t); return !isNaN(d) && d2s(d)===hojeISO(); }
 function cmbFeitosHoje(k){ return Object.keys(CMB.ctrl).filter(function(ci){ var c=CMB.ctrl[ci]; return c.camp===k && ehHojeISO(c.em); }).length; }
@@ -4822,7 +4870,7 @@ function renderEnvHoje(){
   var B=envHojeBlocos(); if(!B.length){ el.innerHTML='<div class="card empty">Nenhuma campanha ativa agora.</div>'; return; }
   if(!B.some(function(b){ return b.k===CMB.aba; })) CMB.aba=B[0].k;
   var tot=0, feit=0; B.forEach(function(b){ tot+=b.meta; feit+=Math.min(b.feitos,b.meta); });
-  var h='<div class="grid kpis k'+Math.min(4,B.length)+'">';
+  var h=campHTML()+'<div class="grid kpis k'+Math.min(4,B.length)+'">';
   B.forEach(function(b){ var ok=b.feitos>=b.meta, p=b.meta?Math.min(1,b.feitos/b.meta):0;
     h+='<div class="card kclick'+(CMB.aba===b.k?' on':'')+'" onclick="setEnvAba(\''+b.k+'\')"><div class="klabel">'+esc(b.tit)+'</div><div class="kval">'+n0(b.feitos)+' <small style="font-size:14px;color:var(--muted);font-weight:600">de '+n0(b.meta)+' hoje</small></div>'
       +'<div class="pq-b" style="margin:8px 0 6px"><i style="width:'+(p*100).toFixed(0)+'%;background:'+(ok?'var(--green)':'var(--primary)')+'"></i></div><div class="khint">'+(ok?'✓ Meta de hoje concluída':esc(b.sub))+'</div></div>'; });
