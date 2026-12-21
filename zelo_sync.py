@@ -1294,6 +1294,39 @@ def gravar_comissoes_zelo(z, db):
 BASE_POR_PARTE = 4000
 
 
+def gravar_bloqueio_equipe(z, db):
+    """Quem trabalha na casa não recebe promoção: cliente com o mesmo celular de um usuário ativo do Zelo,
+    ou com 'CASA VOOX' / 'CASA PAGA' no nome, entra em voox_optout (nunca tira ninguém de lá).
+    Lê a base de clientes que o próprio robô guarda em voox_base. Não escreve nomes no log (o log é público)."""
+    us, page = [], 1
+    while page <= 10:
+        c = z.get("/api/usuarios", {"page": page, "rpp": 100, "q": ""})["content"]
+        us += c.get("resultList") or []
+        if not c.get("more"):
+            break
+        page += 1
+    fones = {re.sub(r"\D", "", str(u.get("telefone") or ""))[-8:] for u in us if u.get("ativo")}
+    fones = {f for f in fones if len(f) == 8 and len(set(f)) > 2}
+    ja = {d.id for d in db.collection("voox_optout").stream()}
+    novos = {}
+    for doc in db.collection("voox_base").stream():
+        if doc.id == "meta":
+            continue
+        for linha in (doc.to_dict() or {}).get("c") or []:
+            a = linha.split("|")
+            if len(a) < 4 or not a[0] or a[0] in ja:
+                continue
+            nome = sem_acento(a[1]).upper()
+            cel = re.sub(r"\D", "", a[3])[-8:]
+            if (cel and cel in fones) or re.search(r"CASA\s*VOOX|CASA\s*PAGA", nome):
+                novos[a[0]] = a[1]
+    agora = dt.datetime.now(TZ).isoformat(timespec="seconds")
+    for cid, nome in list(novos.items())[:200]:
+        db.collection("voox_optout").document(cid).set(
+            {"nome": nome, "em": agora, "por": "robô", "nm": "Equipe da casa (automático): não enviar promoções"})
+    log(f"Equipe fora das promoções: {len(novos)} novo(s) bloqueio(s)")
+
+
 def gravar_base_clientes(z, db, hoje):
     meta_ref = db.collection("voox_base").document("meta")
     md = meta_ref.get().to_dict() or {}
@@ -2568,6 +2601,7 @@ def main():
                       ("Agenda de hoje", lambda: gravar_agenda_hoje(z, db, d["hoje"])),
                       ("Previsão", lambda: gravar_previsao(z, db, d)),
                       ("Base de clientes", lambda: gravar_base_clientes(z, db, d["hoje"])),
+                      ("Equipe fora das promoções", lambda: gravar_bloqueio_equipe(z, db)),
                       ("Pacotes", lambda: gravar_pacotes(db, d["pagos"], d["hoje"] - dt.timedelta(days=JANELA_DIAS))),
                       ("Indicações", lambda: gravar_indicacoes(db, d["pagos"])),
                       ("Painel das profissionais", lambda: gravar_paineis_prof(z, db, d))):
