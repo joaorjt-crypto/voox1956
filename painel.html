@@ -3439,9 +3439,9 @@ function campHTML(){
     +'<div class="card"><div class="klabel">Marcaram o combo</div><div class="kval">'+n0(k.combo||0)+'</div><div class="khint">combo 1: '+n0(k.c1||0)+' · combo 2: '+n0(k.c2||0)+'</div></div>'
     +'<div class="card"><div class="klabel">Marcaram serviço normal</div><div class="kval" style="color:var(--amber)">'+n0(k.outro||0)+'</div><div class="khint">receberam combo e marcaram cabelo ou depilação</div></div>'
     +'<div class="card"><div class="klabel">Clientes antigas de volta</div><div class="kval" style="color:var(--green)">'+n0(k.antigas||0)+'</div><div class="khint">de '+n0(k.antigasRec||0)+' que receberam · cupom usado: '+n0(k.cupUsados||0)+'</div></div></div>';
-  var T=[['c1','Combo 1 · escova + lavado + mão'],['c2','Combo 2 · mão + pé + virilha'],['ex','Clientes antigas']];
+  var T=[['c1','Combo 1 · escova + lavado + mão'],['c2','Combo 2 · mão + pé + virilha'],['ex','Clientes antigas'],['reat','Reativação (este mês)']];
   h+='<div class="tw" style="margin-top:12px"><div class="tscroll rolax"><table><thead><tr><th>Campanha</th><th class="r">Receberam</th><th class="r">Marcaram combo</th><th class="r">Marcaram outro serviço</th><th class="r">Já vieram</th><th class="r">Retorno</th></tr></thead><tbody>';
-  T.forEach(function(t){ var x=Ln[t[0]]||{rec:0,combo:0,outro:0,vieram:0}; h+='<tr><td>'+t[1]+'</td><td class="r">'+n0(x.rec)+'</td><td class="r">'+(t[0]==='ex'?'–':n0(x.combo))+'</td><td class="r">'+n0(x.outro)+'</td><td class="r">'+n0(x.vieram)+'</td><td class="r" style="color:var(--green);font-weight:700">'+pc((x.combo||0)+(x.outro||0), x.rec)+'</td></tr>'; });
+  T.forEach(function(t){ var x=Ln[t[0]]||{rec:0,combo:0,outro:0,vieram:0}; h+='<tr><td>'+t[1]+'</td><td class="r">'+n0(x.rec)+'</td><td class="r">'+(t[0]==='ex'||t[0]==='reat'?'–':n0(x.combo))+'</td><td class="r">'+n0(x.outro)+'</td><td class="r">'+n0(x.vieram)+'</td><td class="r" style="color:var(--green);font-weight:700">'+pc((x.combo||0)+(x.outro||0), x.rec)+'</td></tr>'; });
   h+='</tbody></table></div></div>';
   var F={todas:function(){ return true; }, atencao:function(x){ return !!x.at; }, combo:function(x){ return x.t==='combo'; }, outro:function(x){ return x.t==='outro'; }, antiga:function(x){ return x.t==='antiga'; }};
   var nomes={todas:'Todas', atencao:'Atenção', combo:'Combo', outro:'Serviço normal', antiga:'Clientes antigas'};
@@ -3453,8 +3453,8 @@ function campHTML(){
   return h;
 }
 function campLinha(x){
-  var CN={c1:'combo 1', c2:'combo 2', ex:'clientes antigas'};
-  var orig=x.t==='antiga' ? 'cliente antiga'+(x.x?' ('+esc(x.x)+')':'')+' · mensagem em '+dataBR(x.env)
+  var CN={c1:'combo 1', c2:'combo 2', ex:'clientes antigas', reat:'reativação'};
+  var orig=x.t==='reativ' ? 'reativação · mensagem em '+dataBR(x.env) : x.t==='antiga' ? 'cliente antiga'+(x.x?' ('+esc(x.x)+')':'')+' · mensagem em '+dataBR(x.env)
     : x.env ? 'recebeu '+CN[x.camp]+' em '+dataBR(x.env) : 'marcou o combo sem mensagem da lista';
   var pill=x.at ? '<span class="pill p-warn">'+esc(x.at)+'</span>'
     : x.t==='combo' ? '<span class="pill p-ok">'+(x.pago?'Fez o combo':'Combo marcado')+'</span>'
@@ -3961,9 +3961,10 @@ function cupomDe(ci, camp){
   return L[0]||'';
 }
 // cria (ou reaproveita) e devolve {cod, validade, desc}
-function gerarCupom(ci, nome, cel, camp){
+function gerarCupom(ci, nome, cel, camp, over){
   var k=cupomDe(ci, camp); if(k) return {cod:k, validade:CUP[k].validade, desc:CUP[k].desc};
-  var cf=cupCfgDe(camp, ci), cod=novoCodigoCupom(), d={ci:String(ci), nome:nome||'', cel:cel||'', camp:camp||'reativ', desc:cf.desc, validade:addDias(hojeISO(), cf.dias), criadoEm:new Date().toISOString(), por:email||'demo', usado:false};
+  var cf=cupCfgDe(camp, ci); if(over){ cf={desc:over.desc||cf.desc, dias:cf.dias, validade:over.validade}; }
+  var cod=novoCodigoCupom(), d={ci:String(ci), nome:nome||'', cel:cel||'', camp:camp||'reativ', desc:cf.desc, validade:cf.validade||addDias(hojeISO(), cf.dias), criadoEm:new Date().toISOString(), por:email||'demo', usado:false};
   CUP[cod]=d;
   if(!DEMO) db.collection('voox_cupons').doc(cod).set(d).catch(function(e){ delete CUP[cod]; toast('O código '+cod+' não foi salvo ('+(e.code||e.message)+'). Não envie de novo antes de conferir.','err'); });
   return {cod:cod, validade:d.validade, desc:d.desc};
@@ -4529,6 +4530,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Reativação pela API (gestão)','Na Reativação, aba A enviar, o quadro "Enviar pela API oficial" manda a mensagem pelo número da Meta, usando o modelo das clientes antigas. Escolha o período em "Sem vir há", o mínimo de visitas, quantas, o desconto e até quando o código vale. Cada cliente recebe o nome da profissional dela (ou de quem a substitui, se ela saiu). Quem já recebeu combo, mensagem de clientes antigas ou pediu SAIR fica de fora.'],
      ['Resultado das campanhas (só João)','No topo de Envios de hoje, só para o João: quantas clientes marcaram o combo, quantas receberam o combo e marcaram cabelo ou depilação pelo preço normal, e quantas clientes antigas voltaram (com cupom usado). A aba Atenção mostra o que a recepção precisa conferir, como combo incompleto ou os 3 serviços do combo lançados com preço normal. Atualiza nas rodadas do robô e no botão ↻ Atualizar agora.'],
      ['Como sai o PDF dos lançamentos?','Em Lançamentos, "Baixar PDF" gera o relatório do período e dos filtros da tela. Com mais de uma conta marcada, a primeira folha traz o resumo por conta (saldo no início, entradas, saídas e saldo no fim) e cada conta começa numa folha nova, com o saldo parcial só dela. Com uma conta só, sai direto a tabela dela.'],
      ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial. Ao escolher a conta gerencial na lista, ou apertar Tab ou Enter nela, o lançamento é gravado e uma linha nova já abre embaixo. Atalho: Ctrl+F copia o que está na célula de cima (mesma coluna).'],
@@ -4934,7 +4936,7 @@ function dadosDemoCombos(){
 // voox_wa_fila/{auto} {ci, nome, cel, camp, params[], status:'pendente'|'enviado'|'erro'|'optout', criadoEm, criadoDia, por, nm, dia, msgId, erro}
 // O painel só grava a fila; quem envia é o robô wa_envio.py (GitHub Actions, a cada 10 min). O token fica só no GitHub.
 var WA={cfg:{}, F:[], ok:false};
-var WA_MODELOS={combo_c1:'voox_combo_escova', combo_c2:'voox_combo_pe_mao_virilha', exprof:'voox_clientes_antigas'};
+var WA_MODELOS={combo_c1:'voox_combo_escova', combo_c2:'voox_combo_pe_mao_virilha', exprof:'voox_clientes_antigas', reativ:'voox_clientes_antigas'};
 function waCfg(){ return WA.cfg||{}; }
 function waAtivo(){ return !!waCfg().ativo; }
 function waModelo(camp){ var m=(waCfg().modelos||{})[camp]||{}; return {nome:m.nome||WA_MODELOS[camp], idioma:m.idioma||'pt_BR'}; }
@@ -4993,14 +4995,14 @@ function waCfgHTML(){
   var c=waCfg(), h='<div class="klabel" style="margin:18px 0 6px">WhatsApp API oficial</div><div class="pac-f">'
     +'<label>Envio automático<select id="wa-ativo"><option value="0"'+(c.ativo?'':' selected')+'>Desligado</option><option value="1"'+(c.ativo?' selected':'')+'>Ligado</option></select></label>'
     +'<label>Máximo por dia (todas as listas)<input id="wa-lim" type="number" min="0" value="'+esc(String(c.limiteDia||250))+'"></label></div><div class="pac-f">';
-  [['combo_c1','Modelo do combo 1'],['combo_c2','Modelo do combo 2'],['exprof','Modelo das clientes antigas']].forEach(function(m){ h+='<label>'+m[1]+'<input id="wa-m-'+m[0]+'" type="text" value="'+esc(waModelo(m[0]).nome)+'"></label>'; });
-  h+='</div><div class="msgrow"><span>Use o nome exato do modelo aprovado na Meta. As variáveis vão nesta ordem: combos {{1}} nome e {{2}} validade; clientes antigas {{1}} nome, {{2}} serviço, {{3}} quem atende agora, {{4}} código, {{5}} desconto e {{6}} validade do código.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarWA()">Salvar</button></div>';
+  [['combo_c1','Modelo do combo 1'],['combo_c2','Modelo do combo 2'],['exprof','Modelo das clientes antigas'],['reativ','Modelo da reativação']].forEach(function(m){ h+='<label>'+m[1]+'<input id="wa-m-'+m[0]+'" type="text" value="'+esc(waModelo(m[0]).nome)+'"></label>'; });
+  h+='</div><div class="msgrow"><span>Use o nome exato do modelo aprovado na Meta. As variáveis vão nesta ordem: combos {{1}} nome e {{2}} validade; clientes antigas e reativação {{1}} nome, {{2}} serviço, {{3}} quem atende agora, {{4}} código, {{5}} desconto e {{6}} validade do código.</span><span style="flex:1"></span><button class="btn btn-sm" onclick="salvarWA()">Salvar</button></div>';
   return h;
 }
 function salvarWA(){
   function v(id){ return (document.getElementById(id)||{}).value||''; }
   var d={ativo:v('wa-ativo')==='1', limiteDia:Math.max(0, parseInt(v('wa-lim'),10)||0), modelos:{}};
-  ['combo_c1','combo_c2','exprof'].forEach(function(k){ d.modelos[k]={nome:v('wa-m-'+k).trim()||WA_MODELOS[k], idioma:'pt_BR'}; });
+  ['combo_c1','combo_c2','exprof','reativ'].forEach(function(k){ d.modelos[k]={nome:v('wa-m-'+k).trim()||WA_MODELOS[k], idioma:'pt_BR'}; });
   if(DEMO){ WA.cfg=d; renderEnvHoje(); toast('Salvo.'); return; }
   db.collection('voox_config').doc('whatsapp').set(d, {merge:true}).then(function(){ toast('WhatsApp API salvo.'); }).catch(falhou);
 }
@@ -5996,10 +5998,81 @@ function renderReativ(){
   s+='<div class="card" title="Soma dos serviços feitos depois da mensagem, pelo preço de tabela"><div class="klabel">Retorno em R$</div><div class="kval">'+brl(retV)+'</div><div class="khint">'+n0(retN)+' atendimentos de '+n0(retC)+' cliente(s) · estimado</div></div>';
   s+='<div class="card kclick'+(filtro==='descartadas'?' on':'')+'" onclick="setFiltro(\'descartadas\')"><div class="klabel">Descartadas</div><div class="kval">'+n0(cont.descartadas)+'</div><div class="khint">fora da lista</div></div>';
   document.getElementById('r-stats').innerHTML=s;
-  document.getElementById('r-seq').innerHTML = filtro==='enviar' ? barraSeq('reativ')+botaoSeq('reativ') : '';
+  document.getElementById('r-seq').innerHTML = filtro==='enviar' ? reativApiHTML()+barraSeq('reativ')+botaoSeq('reativ') : '';
   renderLista();
 }
 
+// ---------------------------------------------------------------- reativação pela API oficial (gestão)
+// Usa o modelo das clientes antigas (mesmas 6 variáveis): nome, serviço, quem atende agora, código, desconto e validade.
+var RAPI={n:100, vis:5, desc:'15%', ate:''};
+function reativApiLista(){
+  var q=((document.getElementById('r-busca')||{}).value||'').trim().toUpperCase(), pr=(document.getElementById('r-prio')||{}).value||'';
+  var cmb=(typeof CMB!=='undefined'&&CMB.ctrl)||{}, exc=(typeof EXP!=='undefined'&&EXP.ctrl)||{};
+  var arr=Object.keys(clientes).map(function(id){ return Object.assign({id:id}, clientes[id]); }).filter(function(c){
+    if(estado(c)!=='enviar' || !reativNoPer(c)) return false;
+    if(pr && String(c.prioridade)!==pr) return false;
+    if(q && (c.nome||'').toUpperCase().indexOf(q)<0 && (c.servico||'').toUpperCase().indexOf(q)<0) return false;
+    if((+c.n||0)<RAPI.vis) return false;
+    if(String(c.cel||'').replace(/\D/g,'').length!==11) return false;
+    if(OPT.m[c.id] || cmb[c.id] || exc[c.id]) return false;
+    return true;
+  });
+  arr.sort(function(a,b){ return (vipRank(b.id)-vipRank(a.id)) || (a.prioridade-b.prioridade) || (b.n-a.n) || (diasDesde(a.ult)-diasDesde(b.ult)); });
+  return arr;
+}
+function reativApiHTML(){
+  if(!podePainel() || !waAtivo()) return '';
+  if(!RAPI.ate) RAPI.ate=hojeISO().slice(0,4)+'-12-31'>hojeISO()?hojeISO().slice(0,4)+'-12-31':addDias(hojeISO(),14);
+  var L=reativApiLista();
+  return '<div class="card" style="margin:10px 0"><div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b>Enviar pela API oficial</b><div class="khint">Usa o modelo das clientes antigas, já aprovado na Meta, com a profissional de cada cliente em "quem atende agora" (ou quem a substitui, se ela saiu). Respeita o filtro "Sem vir há" e a busca acima, e pula quem já recebeu combo, mensagem de clientes antigas ou pediu SAIR.</div>'+waResumoHTML()+'</div>'
+    +'<div class="pac-f" style="flex:0 0 auto"><label>Quantas<input id="rapi-n" type="number" min="1" max="200" value="'+RAPI.n+'" onchange="RAPI.n=Math.max(1,Math.min(200,+this.value||1));renderReativ()"></label><label>Mín. de visitas<input id="rapi-v" type="number" min="1" value="'+RAPI.vis+'" onchange="RAPI.vis=Math.max(1,+this.value||1);renderReativ()"></label><label>Desconto<input id="rapi-d" type="text" value="'+esc(RAPI.desc)+'" onchange="RAPI.desc=this.value.trim()||\'15%\'"></label><label>Código vale até<input id="rapi-a" type="date" value="'+RAPI.ate+'" onchange="RAPI.ate=this.value"></label></div></div>'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap"><span class="khint">'+n0(L.length)+' cliente(s) com '+RAPI.vis+'+ visitas e celular nesta seleção</span>'
+    +(L.length?'<button class="btn btn-wa" onclick="reativEnfileirar()">Enviar '+n0(Math.min(RAPI.n,L.length))+' pela API</button>':'')+'</div></div>';
+}
+// quem atende a cliente hoje: a profissional do último atendimento desse serviço, se ainda está na casa
+var RAPI_MASC=['EDUARDO','MARCIO','MÁRCIO','VLADIMIR','FELIPE','ITAMAR','RENAN'];
+function reativNova(c){
+  var cl=(typeof cliLista!=='undefined'&&cliLista||[]).filter(function(x){ return String(x.i)===String(c.id); })[0];
+  var prof='';
+  if(cl && cl.vs && cliMeta){
+    var v=cl.vs.map(function(t){ var a=t.split(','); return {d:a[0], s:cliMeta.sd[+a[2]]||'', p:cliMeta.pd[+a[3]]||''}; }).sort(function(a,b){ return b.d.localeCompare(a.d); });
+    var m=v.filter(function(x){ return x.s===c.servico; })[0]||v[0]; prof=m?m.p:'';
+  }
+  if(!prof) return 'nossa equipe';
+  var k=chaveTxt(String(prof).replace(/\s*\(.*$/,''));
+  if((EXP.cfg||[]).some(function(x){ return chaveTxt(x.p)===k; })){ var L=expGrupo(expNovas(k), c.servico).L; if(!L.length) return 'nossa equipe'; var h=0; String(c.id).split('').forEach(function(ch){ h=(h*31+ch.charCodeAt(0))%9973; }); return L[h%L.length].replace(/\s*\(.*$/,'').replace(/^(As|Os|A|O)\b/, function(m){ return m.toLowerCase(); }); }
+  if(!reativProfAtivos()[k]) return 'nossa equipe';
+  var nome=nomeProf(prof); return (RAPI_MASC.indexOf(k)>=0?'o ':'a ')+nome;
+}
+// profissionais com atendimento nos últimos 30 dias (quem não aparece saiu ou está afastada)
+function reativProfAtivos(){
+  if(RAPI._at && RAPI._atN===cliLista.length) return RAPI._at;
+  var lim=addDias(hojeISO(),-30).replace(/-/g,'').slice(2), at={};
+  (cliLista||[]).forEach(function(x){ (x.vs||[]).forEach(function(t){ var a=t.split(','); if(a[0]>=lim){ var p=cliMeta.pd[+a[3]]; if(p) at[chaveTxt(String(p).replace(/\s*\(.*$/,''))]=1; } }); });
+  RAPI._at=at; RAPI._atN=cliLista.length; return at;
+}
+function reativEnfileirar(){
+  var L=reativApiLista().slice(0, RAPI.n); if(!L.length){ toast('Ninguém para enviar nesta seleção.'); return; }
+  if(!cliMeta || !cliLista.length){ toast('Espere a lista de clientes carregar (ela diz quem atende cada cliente).','err'); return; }
+  var ate=RAPI.ate||addDias(hojeISO(),14), desc=RAPI.desc||'15%';
+  if(!confirm('Colocar '+L.length+' clientes da reativação na fila da API?\n\nDesconto '+desc+', código válido até '+dataBR(ate)+'. Cada mensagem custa cerca de R$ 0,35. Elas saem da lista "A enviar" agora.')) return;
+  var agora=new Date().toISOString(), dia=hojeISO(), quem=nome_logado(), batch=DEMO?null:db.batch(), n=0;
+  L.forEach(function(c){
+    var nm=c.nome||'', cel=String(c.cel).replace(/\D/g,'');
+    var cp=gerarCupom(c.id, nm, cel, 'reativ', {desc:desc, validade:ate});
+    var params=[c.primeiro||nomeCurto(nm), String(c.servico||'o seu atendimento').toLowerCase(), reativNova(c), cp.cod, String(cp.desc), dataBR(cp.validade)];
+    var it={ci:String(c.id), nome:nm, cel:cel, camp:'reativ', params:params, status:'pendente', criadoEm:agora, criadoDia:dia, por:email||'demo', nm:quem};
+    var c0=clientes[c.id]||{}, grava={enviado:true, enviadoEm:agora, enviadoPor:email||'demo', cupom:cp.cod};
+    if(!RDOCS[c.id] || c0._novoCiclo){ ['nome','primeiro','cel','ult','n','servico','intervalo','prioridade'].forEach(function(k){ if(c0[k]!=null) grava[k]=c0[k]; }); if(c0._novoCiclo) Object.assign(grava, {ciclos:(c0.ciclos||0), voltou:false, voltouEm:null, voltouTipo:null}); }
+    Object.assign(clientes[c.id], grava);
+    logEnvio('reativ', c.id, nm, 'API');
+    if(batch){ batch.set(db.collection('voox_wa_fila').doc(), it); batch.set(db.collection('voox_reativacao').doc(String(c.id)), grava, {merge:true}); } else WA.F.push(it);
+    n++;
+  });
+  renderReativ();
+  if(!batch){ toast(n+' na fila (demonstração).'); return; }
+  batch.commit().then(function(){ toast(n+' clientes na fila. O robô começa a enviar em até 10 minutos.'); }).catch(falhou);
+}
 function setFiltro(f){ filtro=f; limite=60; renderReativ(); }
 function fmtSumida(d){ if(d<60) return d+' dias'; var m=Math.round(d/30.4); return m<24?m+' meses':(d/365).toFixed(1).replace('.',',')+' anos'; }
 
