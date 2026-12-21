@@ -2322,7 +2322,7 @@ COMBO_ITENS = {"c2": [("mão", r"MANICURE"), ("pé", r"PEDICURE"), ("virilha", r
                "c1": [("escova", r"ESCOVA"), ("lavado", r"LAVADO"), ("mão", r"MANICURE")]}
 
 
-def gravar_campanhas(z, db, hoje):
+def gravar_campanhas(z, db, hoje, precos=None):
     """Cruza quem recebeu mensagem (combos e clientes antigas) com os horários do Zelo a partir do dia do envio.
     Grava voox_campanhas/resumo (regra do Firestore: só o João lê). Nada de nome no log (o log do GitHub é público)."""
     def dia(x):
@@ -2354,6 +2354,8 @@ def gravar_campanhas(z, db, hoje):
     datas = [v["env"] for v in list(combo.values()) + list(antiga.values()) + list(reat.values())]
     ini = dt.date.fromisoformat(min(datas)) if datas else hoje.replace(day=1)
     ini = min(ini, hoje.replace(day=1))
+    if precos is None:
+        precos = z.catalogo()
     campos = "dataHora,status,cliente(id,nome),servico(id,nome),profissional(nomeAgenda)"
     ags = z.agendamentos(ini, hoje, STATUS_PAGO, campos) + z.agendamentos(hoje, hoje + dt.timedelta(days=75), STATUS_FUTURO, campos)
     por_cli, nomes = defaultdict(list), {}
@@ -2363,7 +2365,8 @@ def gravar_campanhas(z, db, hoje):
             continue
         cid = str(c["id"])
         nomes[cid] = limpa_nome(c.get("nome"))
-        por_cli[cid].append({"d": a["dataHora"][:10], "s": limpa_serv((a.get("servico") or {}).get("nome")),
+        sid = str((a.get("servico") or {}).get("id") or "")
+        por_cli[cid].append({"d": a["dataHora"][:10], "s": limpa_serv((a.get("servico") or {}).get("nome")), "v": float(precos.get(sid, 0.0)),
                              "p": re.sub(r"\s*\(.*$", "", (a.get("profissional") or {}).get("nomeAgenda") or "").strip().title(),
                              "pago": a.get("status") == STATUS_PAGO})
 
@@ -2388,6 +2391,9 @@ def gravar_campanhas(z, db, hoje):
             pr = ", ".join(dict.fromkeys(a["p"] for a in L if a["p"]))
             partes.append(f"{d0[8:10]}/{d0[5:7]}: {sv}" + (f" com {pr}" if pr else ""))
         return " · ".join(partes)
+
+    def val(lst):
+        return round(sum(a.get("v", 0.0) for a in lst), 2)
 
     def faltando(lst, camp):
         tem = " ".join(sem_acento(a["s"]).upper() for a in lst)
@@ -2415,7 +2421,7 @@ def gravar_campanhas(z, db, hoje):
             linhas[k]["outro"] += 1
             linhas[k]["vieram"] += any(a["pago"] for a in lst)
             L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "outro", "camp": k, "env": info["env"], "txt": resumo_txt(lst) + " (preço normal)",
-                      "at": f"Conferir: parece combo {k[1]}", "pago": all(a["pago"] for a in lst)})
+                      "at": f"Conferir: parece combo {k[1]}", "pago": all(a["pago"] for a in lst), "v": val(lst)})
             continue
         if not cmb and not alvo:
             continue
@@ -2424,12 +2430,13 @@ def gravar_campanhas(z, db, hoje):
             linhas[k]["combo"] += 1
             kk = qual_combo(cmb)
             falta = faltando([a for a in depois if a["d"] in {b["d"] for b in cmb}], kk)
-            L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "combo", "camp": k, "cb": kk, "env": info["env"], "txt": resumo_txt(cmb + [a for a in depois if a["d"] in {b["d"] for b in cmb} and a not in cmb]),
-                      "at": ("Combo incompleto: falta " + ", ".join(falta)) if falta else "", "pago": all(a["pago"] for a in cmb)})
+            lc = cmb + [a for a in depois if a["d"] in {b["d"] for b in cmb} and a not in cmb]
+            L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "combo", "camp": k, "cb": kk, "env": info["env"], "txt": resumo_txt(lc),
+                      "at": ("Combo incompleto: falta " + ", ".join(falta)) if falta else "", "pago": all(a["pago"] for a in cmb), "v": val(lc)})
         else:
             linhas[k]["outro"] += 1
             L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "outro", "camp": k, "env": info["env"], "txt": resumo_txt(alvo),
-                      "at": "", "pago": all(a["pago"] for a in alvo)})
+                      "at": "", "pago": all(a["pago"] for a in alvo), "v": val(alvo)})
         linhas[k]["vieram"] += any(a["pago"] for a in (cmb or alvo))
     # quem marcou serviço COMBO DEZ sem ter recebido mensagem pela lista
     for cid, lst in por_cli.items():
@@ -2438,8 +2445,9 @@ def gravar_campanhas(z, db, hoje):
             continue
         kk = qual_combo(cmb)
         falta = faltando([a for a in lst if a["d"] in {b["d"] for b in cmb}], kk)
-        L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "combo", "camp": "", "cb": kk, "env": "", "txt": resumo_txt([a for a in lst if a["d"] in {b["d"] for b in cmb}]),
-                  "at": ("Combo incompleto: falta " + ", ".join(falta)) if falta else "", "pago": all(a["pago"] for a in cmb)})
+        lc = [a for a in lst if a["d"] in {b["d"] for b in cmb}]
+        L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "combo", "camp": "", "cb": kk, "env": "", "txt": resumo_txt(lc),
+                  "at": ("Combo incompleto: falta " + ", ".join(falta)) if falta else "", "pago": all(a["pago"] for a in cmb), "v": val(lc)})
     for cid, info in antiga.items():
         linhas["ex"]["rec"] += 1
         depois = [a for a in por_cli.get(cid, []) if a["d"] >= info["env"]]
@@ -2448,7 +2456,7 @@ def gravar_campanhas(z, db, hoje):
         linhas["ex"]["outro"] += 1
         linhas["ex"]["vieram"] += any(a["pago"] for a in depois)
         L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "antiga", "camp": "ex", "env": info["env"], "x": (ex_de.get(cid) or "").title(),
-                  "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois), "cup": cid in cup["ci"]})
+                  "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois), "cup": cid in cup["ci"], "v": val(depois)})
     for cid, info in reat.items():
         linhas["reat"]["rec"] += 1
         depois = [a for a in por_cli.get(cid, []) if a["d"] >= info["env"]]
@@ -2457,7 +2465,7 @@ def gravar_campanhas(z, db, hoje):
         linhas["reat"]["outro"] += 1
         linhas["reat"]["vieram"] += any(a["pago"] for a in depois)
         L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "reativ", "camp": "reat", "env": info["env"],
-                  "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois)})
+                  "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois), "v": val(depois)})
     L.sort(key=lambda x: (0 if x["at"] else 1, {"combo": 0, "antiga": 1, "reativ": 2, "outro": 3}[x["t"]], x["n"]))
     combos_tot = sum(1 for x in L if x["t"] == "combo")
     doc = {"atualizadoEm": dt.datetime.now(TZ).isoformat(timespec="minutes"),
@@ -2511,7 +2519,7 @@ def main_rapido():
                       ("Pacotes", lambda: gravar_pacotes(db, d["pagos"], hoje - dt.timedelta(days=5))),
                       ("Indicações", lambda: gravar_indicacoes(db, d["pagos"])),
                       ("Agendamentos novos", lambda: gravar_agendamentos_novos(db, d)),
-                      ("Campanhas", lambda: gravar_campanhas(z, db, hoje))):
+                      ("Campanhas", lambda: gravar_campanhas(z, db, hoje, d.get("precos")))):
         try:
             fn()
         except Exception as e:
@@ -2591,7 +2599,7 @@ def main():
                       ("Reativação 24m", lambda: gravar_reativ_lista(db, d, docs_cli)),
                       ("Quem saiu", lambda: gravar_ex_prof(db, d, fones)),
                       ("Combos", lambda: gravar_combos(db, d, docs_cli, fones)),
-                      ("Campanhas", lambda: gravar_campanhas(z, db, d["hoje"])),
+                      ("Campanhas", lambda: gravar_campanhas(z, db, d["hoje"], d.get("precos"))),
                       ("VIP", lambda: gravar_vip(db, d, docs_cli)),
                       ("Clientes", lambda: gravar_clientes(z, db, d, resumo, {k: v for k, v in fones.c.items() if v})),
                       ("Serviços", lambda: gravar_servicos(z, db, d["hoje"], d["precos"], resumo)),
