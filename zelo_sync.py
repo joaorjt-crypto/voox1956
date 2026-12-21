@@ -2304,6 +2304,11 @@ def gravar_campanhas(z, db, hoje):
         x = doc.to_dict() or {}
         if dia(x.get("chamadaEm")):
             antiga[doc.id] = {"env": dia(x.get("chamadaEm"))}
+    reat = {}
+    for doc in db.collection("voox_reativacao").where("enviadoEm", ">=", hoje.replace(day=1).isoformat()).stream():
+        x = doc.to_dict() or {}
+        if x.get("enviado") and dia(x.get("enviadoEm")):
+            reat[doc.id] = {"env": dia(x.get("enviadoEm"))}
     ex_de = {}
     for it in (db.collection("voox_exprof").document("lista").get().to_dict() or {}).get("itens") or []:
         ex_de.setdefault(str(it.get("ci")), it.get("x") or "")
@@ -2313,7 +2318,7 @@ def gravar_campanhas(z, db, hoje):
         if x.get("usado"):
             cup["usados"] += 1
             cup["ci"].add(str(x.get("ci")))
-    datas = [v["env"] for v in list(combo.values()) + list(antiga.values())]
+    datas = [v["env"] for v in list(combo.values()) + list(antiga.values()) + list(reat.values())]
     ini = dt.date.fromisoformat(min(datas)) if datas else hoje.replace(day=1)
     ini = min(ini, hoje.replace(day=1))
     campos = "dataHora,status,cliente(id,nome),servico(id,nome),profissional(nomeAgenda)"
@@ -2359,7 +2364,7 @@ def gravar_campanhas(z, db, hoje):
         t = " ".join(sem_acento(a["s"]).upper() for a in lst)
         return "c1" if re.search(r"ESCOVA|LAVADO", t) else "c2"
 
-    linhas = {k: {"rec": 0, "combo": 0, "outro": 0, "vieram": 0} for k in ("c1", "c2", "ex")}
+    linhas = {k: {"rec": 0, "combo": 0, "outro": 0, "vieram": 0} for k in ("c1", "c2", "ex", "reat")}
     L, vistos_combo = [], set()
     for cid, info in combo.items():
         k = info["camp"]
@@ -2411,14 +2416,24 @@ def gravar_campanhas(z, db, hoje):
         linhas["ex"]["vieram"] += any(a["pago"] for a in depois)
         L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "antiga", "camp": "ex", "env": info["env"], "x": (ex_de.get(cid) or "").title(),
                   "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois), "cup": cid in cup["ci"]})
-    L.sort(key=lambda x: (0 if x["at"] else 1, {"combo": 0, "antiga": 1, "outro": 2}[x["t"]], x["n"]))
+    for cid, info in reat.items():
+        linhas["reat"]["rec"] += 1
+        depois = [a for a in por_cli.get(cid, []) if a["d"] >= info["env"]]
+        if not depois:
+            continue
+        linhas["reat"]["outro"] += 1
+        linhas["reat"]["vieram"] += any(a["pago"] for a in depois)
+        L.append({"ci": cid, "n": nomes.get(cid, ""), "t": "reativ", "camp": "reat", "env": info["env"],
+                  "txt": resumo_txt(depois), "at": "", "pago": any(a["pago"] for a in depois)})
+    L.sort(key=lambda x: (0 if x["at"] else 1, {"combo": 0, "antiga": 1, "reativ": 2, "outro": 3}[x["t"]], x["n"]))
     combos_tot = sum(1 for x in L if x["t"] == "combo")
     doc = {"atualizadoEm": dt.datetime.now(TZ).isoformat(timespec="minutes"),
            "linhas": linhas, "L": L[:500],
            "k": {"combo": combos_tot, "c1": sum(1 for x in L if x["t"] == "combo" and x.get("cb") == "c1"),
                  "c2": sum(1 for x in L if x["t"] == "combo" and x.get("cb") == "c2"),
                  "outro": linhas["c1"]["outro"] + linhas["c2"]["outro"],
-                 "antigas": linhas["ex"]["outro"], "antigasRec": linhas["ex"]["rec"], "cupUsados": cup["usados"]}}
+                 "antigas": linhas["ex"]["outro"], "antigasRec": linhas["ex"]["rec"], "cupUsados": cup["usados"],
+                 "reativ": linhas["reat"]["outro"], "reativRec": linhas["reat"]["rec"]}}
     if DRY:
         log(f"Campanhas (dry): {doc['k']}")
         return
