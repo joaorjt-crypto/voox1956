@@ -863,6 +863,8 @@ html[data-theme] .cf-nomeinp:focus{background:var(--card-2);border-color:var(--p
   .ac-b i{width:56px;height:56px}
   .side .navbtn .side-ico svg{width:22px;height:22px}
 }
+.camp-tr{cursor:pointer}.camp-tr:hover td{background:var(--card-2)}.camp-tr.on td{background:rgba(var(--area-rgb),.12);font-weight:600}.camp-seta{display:inline-block;width:14px;color:var(--primary)}
+.camp-det>td{padding:4px 10px 14px 30px;background:rgba(var(--area-rgb),.05)}.camp-sub th{background:transparent}.camp-sub td{vertical-align:top}
 </style>
 </head>
 <body>
@@ -3438,10 +3440,10 @@ function campHTML(){
   h+='<div class="grid kpis k3" style="margin-top:14px">'
     +'<div class="card"><div class="klabel">Marcaram o combo</div><div class="kval">'+n0(k.combo||0)+'</div><div class="khint">combo 1: '+n0(k.c1||0)+' · combo 2: '+n0(k.c2||0)+'</div></div>'
     +'<div class="card"><div class="klabel">Marcaram serviço normal</div><div class="kval" style="color:var(--amber)">'+n0(k.outro||0)+'</div><div class="khint">receberam combo e marcaram cabelo ou depilação</div></div>'
-    +'<div class="card"><div class="klabel">Clientes antigas de volta</div><div class="kval" style="color:var(--green)">'+n0(k.antigas||0)+'</div><div class="khint">de '+n0(k.antigasRec||0)+' que receberam · cupom usado: '+n0(k.cupUsados||0)+'</div></div></div>';
+    +'<div class="card kclick" onclick="campAbre(\'ex\')"><div class="klabel">Clientes antigas de volta</div><div class="kval" style="color:var(--green)">'+n0(k.antigas||0)+'</div><div class="khint">de '+n0(k.antigasRec||0)+' que receberam · cupom usado: '+n0(k.cupUsados||0)+'</div></div></div>';
   var T=[['c1','Combo 1 · escova + lavado + mão'],['c2','Combo 2 · mão + pé + virilha'],['ex','Clientes antigas'],['reat','Reativação (este mês)']];
   h+='<div class="tw" style="margin-top:12px"><div class="tscroll rolax"><table><thead><tr><th>Campanha</th><th class="r">Receberam</th><th class="r">Marcaram combo</th><th class="r">Marcaram outro serviço</th><th class="r">Já vieram</th><th class="r">Retorno</th></tr></thead><tbody>';
-  T.forEach(function(t){ var x=Ln[t[0]]||{rec:0,combo:0,outro:0,vieram:0}; h+='<tr><td>'+t[1]+'</td><td class="r">'+n0(x.rec)+'</td><td class="r">'+(t[0]==='ex'||t[0]==='reat'?'–':n0(x.combo))+'</td><td class="r">'+n0(x.outro)+'</td><td class="r">'+n0(x.vieram)+'</td><td class="r" style="color:var(--green);font-weight:700">'+pc((x.combo||0)+(x.outro||0), x.rec)+'</td></tr>'; });
+  T.forEach(function(t){ var x=Ln[t[0]]||{rec:0,combo:0,outro:0,vieram:0}, ab=CAMP.abre===t[0], LL=campDaLinha(L, t[0]); h+='<tr class="camp-tr'+(ab?' on':'')+'" onclick="campAbre(\''+t[0]+'\')" title="Clique para ver as clientes"><td><span class="camp-seta">'+(ab?'▾':'▸')+'</span> '+t[1]+' <small class="khint">('+n0(LL.length)+')</small></td><td class="r">'+n0(x.rec)+'</td><td class="r">'+(t[0]==='ex'||t[0]==='reat'?'–':n0(x.combo))+'</td><td class="r">'+n0(x.outro)+'</td><td class="r">'+n0(x.vieram)+'</td><td class="r" style="color:var(--green);font-weight:700">'+pc((x.combo||0)+(x.outro||0), x.rec)+'</td></tr>'; if(ab) h+='<tr class="camp-det"><td colspan="6">'+campDetHTML(LL)+'</td></tr>'; });
   h+='</tbody></table></div></div>';
   var F={todas:function(){ return true; }, atencao:function(x){ return !!x.at; }, combo:function(x){ return x.t==='combo'; }, outro:function(x){ return x.t==='outro'; }, antiga:function(x){ return x.t==='antiga'; }};
   var nomes={todas:'Todas', atencao:'Atenção', combo:'Combo', outro:'Serviço normal', antiga:'Clientes antigas'};
@@ -3451,6 +3453,28 @@ function campHTML(){
   else h+='<div class="rlist" style="margin-top:10px">'+M.slice(0,lim).map(campLinha).join('')+'</div>'+maisHTML('camp', M.length, 8, 'renderEnvHoje()');
   h+='<div class="nota">"Marcou depois" considera horários com data a partir do dia da mensagem. O Zelo não informa quando o horário foi criado, então algumas podem ter marcado antes. Em "Serviço normal" só entram cabelo e depilação, porque unha elas já faziam. O botão <b>↻ Atualizar agora</b> também atualiza este quadro.</div></div>';
   return h;
+}
+// clientes de uma linha da tabela (campanha): combo pelo combo que recebeu (ou marcou, se veio sem mensagem)
+function campDaLinha(L, k){
+  return L.filter(function(x){
+    if(k==='ex') return x.t==='antiga';
+    if(k==='reat') return x.t==='reativ';
+    return (x.t==='combo'||x.t==='outro') && ((x.camp||x.cb)===k);
+  });
+}
+function campAbre(k){ CAMP.abre=CAMP.abre===k?'':k; renderEnvHoje(); }
+// "19/12: manicure, pedicure com Karina · 23/12: ..." -> [{d, s, p}]
+function campVisitas(txt){
+  return String(txt||'').split(' · ').map(function(t){ var m=t.match(/^(\d\d\/\d\d): (.*?)(?: com (.*?))?( \(preço normal\))?$/); return m?{d:m[1], s:m[2], p:m[3]||'', pn:!!m[4]}:{d:'', s:t, p:''}; });
+}
+function campDetHTML(LL){
+  if(!LL.length) return '<div class="khint" style="padding:10px 4px">Ninguém desta campanha marcou ou veio ainda.</div>';
+  var h='<table class="camp-sub"><thead><tr><th>Cliente</th><th>Data</th><th>Serviço agendado</th><th>Com</th><th>Situação</th></tr></thead><tbody>';
+  LL.forEach(function(x){
+    var V=campVisitas(x.txt), sit=x.at?'<span class="pill p-warn">'+esc(x.at)+'</span>':'<span class="pill '+(x.pago?'p-ok':'p-mut')+'">'+(x.pago?'Veio':'Marcada')+(x.cup?' · cupom usado':'')+'</span>';
+    V.forEach(function(v,i){ h+='<tr>'+(i===0?'<td rowspan="'+V.length+'">'+lkCli(x.ci,x.n)+(x.x?'<div class="khint">era '+esc(x.x)+'</div>':'')+(x.env?'<div class="khint">mensagem em '+dataBR(x.env)+'</div>':'')+'</td>':'')+'<td style="white-space:nowrap"><b>'+esc(v.d)+'</b></td><td>'+esc(v.s)+(v.pn?' <span class="khint">(preço normal)</span>':'')+'</td><td>'+esc(v.p)+'</td>'+(i===0?'<td rowspan="'+V.length+'">'+sit+'</td>':'')+'</tr>'; });
+  });
+  return h+'</tbody></table>';
 }
 function campLinha(x){
   var CN={c1:'combo 1', c2:'combo 2', ex:'clientes antigas', reat:'reativação'};
@@ -4532,7 +4556,7 @@ function renderGuia(){
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
      ['Equipe e família recebem promoção?','Não. Quem trabalha na casa fica fora de todas as campanhas: na rodada completa, o robô bloqueia sozinho a cliente que tem o mesmo celular de um usuário ativo do Zelo, ou "CASA VOOX" ou "CASA PAGA" no nome. Elas aparecem em "Quem pediu para não receber" como "Equipe da casa". Família e outros casos a gestão marca ali à mão, e dá para desfazer.'],
      ['Reativação pela API (gestão)','Na Reativação, aba A enviar, o quadro "Enviar pela API oficial" manda a mensagem pelo número da Meta, usando o modelo das clientes antigas. Escolha o período em "Sem vir há", o mínimo de visitas, quantas, o desconto e até quando o código vale. Cada cliente recebe o nome da profissional dela (ou de quem a substitui, se ela saiu). Quem já recebeu combo, mensagem de clientes antigas ou pediu SAIR fica de fora.'],
-     ['Resultado das campanhas (só João)','No topo de Envios de hoje, só para o João: quantas clientes marcaram o combo, quantas receberam o combo e marcaram cabelo ou depilação pelo preço normal, e quantas clientes antigas voltaram (com cupom usado). A aba Atenção mostra o que a recepção precisa conferir, como combo incompleto ou os 3 serviços do combo lançados com preço normal. Atualiza nas rodadas do robô e no botão ↻ Atualizar agora.'],
+     ['Resultado das campanhas (só João)','No topo de Envios de hoje, só para o João: quantas clientes marcaram o combo, quantas receberam o combo e marcaram cabelo ou depilação pelo preço normal, e quantas clientes antigas voltaram (com cupom usado). Clique numa linha da tabela (Combo 1, Combo 2, Clientes antigas, Reativação) para abrir embaixo dela as clientes, com a data, o serviço agendado e com quem. A aba Atenção mostra o que a recepção precisa conferir, como combo incompleto ou os 3 serviços do combo lançados com preço normal. Atualiza nas rodadas do robô e no botão ↻ Atualizar agora.'],
      ['Como sai o PDF dos lançamentos?','Em Lançamentos, "Baixar PDF" gera o relatório do período e dos filtros da tela. Com mais de uma conta marcada, a primeira folha traz o resumo por conta (saldo no início, entradas, saídas e saldo no fim) e cada conta começa numa folha nova, com o saldo parcial só dela. Com uma conta só, sai direto a tabela dela.'],
      ['Como lanço uma entrada ou saída nova?','Em Lançamentos, a linha de digitação fica fixa no pé da tabela (ou clique em + Novo lançamento). Preencha data, descrição, valor na entrada ou na saída e a conta gerencial. Ao escolher a conta gerencial na lista, ou apertar Tab ou Enter nela, o lançamento é gravado e uma linha nova já abre embaixo. Atalho: Ctrl+F copia o que está na célula de cima (mesma coluna).'],
      ['Como atualizo o financeiro com a planilha do Excel?','Em Lançamentos, botão Importar planilha (.xlsx), só para administração. Mande a planilha inteira: o app lê as abas Caixa, Bradesco e Banrisul, usa o Saldo Parcial da última linha como saldo e SUBSTITUI tudo o que já estava no app. Antes de gravar, ele mostra um resumo com avisos (linhas sem data, datas fora de ordem corrigidas, contas gerenciais novas) e pede confirmação.'],
