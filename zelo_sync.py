@@ -2325,6 +2325,15 @@ COMBO_ITENS = {"c2": [("mão", r"MANICURE"), ("pé", r"PEDICURE"), ("virilha", r
 def gravar_campanhas(z, db, hoje, precos=None):
     """Cruza quem recebeu mensagem (combos e clientes antigas) com os horários do Zelo a partir do dia do envio.
     Grava voox_campanhas/resumo (regra do Firestore: só o João lê). Nada de nome no log (o log do GitHub é público)."""
+    # na rodada rápida (de 15 em 15 min) roda no máximo a cada 2h: a conta lê ~1.500 documentos do Firestore
+    if "--rapido" in sys.argv and "--campanhas" not in sys.argv:
+        ult = (db.collection("voox_campanhas").document("resumo").get().to_dict() or {}).get("atualizadoEm") or ""
+        try:
+            if (dt.datetime.now(TZ) - dt.datetime.fromisoformat(ult)).total_seconds() < 2 * 3600:
+                log("Campanhas: atualizadas há menos de 2h")
+                return
+        except ValueError:
+            pass
     def dia(x):
         return str(x or "")[:10]
     combo = {}
