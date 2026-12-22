@@ -1163,7 +1163,7 @@ function trocarSenha(){
 function logout(){ if(DEMO){ location.href=location.pathname; return; } auth.signOut(); }
 
 // ---------------------------------------------------------------- dados
-function pararListeners(){ unsubs.forEach(function(u){ try{u();}catch(e){} }); unsubs=[]; OPORT_ON=false; }
+function pararListeners(){ unsubs.forEach(function(u){ try{u();}catch(e){} }); unsubs=[]; OPORT_ON=false; if(typeof LAZY!=='undefined') LAZY={}; }
 var OPORT_ON=false;
 function assinarOport(){
   // as oportunidades são milhares de documentos: só carregam quando a aba é aberta (economiza leituras do Firestore)
@@ -1177,6 +1177,43 @@ function assinarOport(){
 }
 
 
+// ---- listas pesadas: só carregam quando a tela que usa é aberta (economiza leituras do Firestore)
+var LAZY={};
+function assinarSat(){
+  if(LAZY.sat || DEMO || !db || !logado || !(nivel==='admin'||nivel==='gerente')) return; LAZY.sat=true;
+    unsubs.push(db.collection('voox_pesquisa').where('data','>=',addDias(hojeISO(),-400)).limit(5000).onSnapshot(function(snap){
+      PESQ={}; snap.forEach(function(d){ PESQ[d.id]=d.data(); }); if(SATV==='tablet') renderSat();
+    }, function(err){ console.warn('pesquisa:', err.code||err.message); }));
+    unsubs.push(db.collection('voox_notas').where('nota','>=',0).limit(4000).onSnapshot(function(snap){
+      NOTAS={}; snap.forEach(function(d){ NOTAS[d.id]=d.data(); }); renderSat();
+    }, function(err){ document.getElementById('page-sat').innerHTML='<div class="card empty">Sem permissão para ler as notas ('+esc(err.code||err.message)+'). Confira as regras do Firestore.</div>'; }));
+}
+function assinarReativ(){
+  if(LAZY.reativ || DEMO || !db || !logado || nivel==='prof') return; LAZY.reativ=true;
+  unsubs.push(db.collection('voox_reativ_lista').onSnapshot(function(snap){
+    var L=[], mt=null; snap.forEach(function(d){ if(d.id==='meta') mt=d.data(); else L=L.concat(d.data().c||[]); });
+    RLISTA={}; L.forEach(function(t){ var a=t.split('|'); RLISTA[a[0]]={nome:a[1], primeiro:a[2], cel:a[3], ult:a[4], n:+a[5]||0, servico:a[6], intervalo:+a[7]||0, prioridade:+a[8]||2, pri:a[9]||''}; });
+    RLMETA=mt; RLOK=true; mergeReativ();
+  }, function(err){ RLOK=true; mergeReativ(); toast('Reativação (lista): '+(err.code||err.message),'err'); }));
+  unsubs.push(db.collection('voox_reativacao').onSnapshot(function(snap){
+    RDOCS={};
+    snap.forEach(function(d){ RDOCS[d.id]=d.data(); });
+    mergeReativ();
+  }, function(err){
+    document.getElementById('r-lista').innerHTML='<div class="card empty">Sem permissão para ler a lista ('+esc(err.code||err.message)+').<br>Confira as regras do Firestore.</div>';
+    toast('Reativação: '+(err.code||err.message),'err');
+  }));
+}
+function assinarVipCtrl(){
+  if(LAZY.vipc || DEMO || !db || !logado || nivel==='prof') return; LAZY.vipc=true;
+  unsubs.push(db.collection('voox_vip_ctrl').limit(2000).onSnapshot(function(s){ VIP.ctrl={}; s.forEach(function(d){ VIP.ctrl[d.id]=d.data(); }); if(viewAtual==='vip') renderVip(); }, function(){}));
+}
+var LAZY_TELAS={sat:['sat','semana','vagas','indic'], reativ:['reativ','semana'], vipc:['vip']};
+function garantirDados(v){
+  if(LAZY_TELAS.sat.indexOf(v)>=0) assinarSat();
+  if(LAZY_TELAS.reativ.indexOf(v)>=0) assinarReativ();
+  if(LAZY_TELAS.vipc.indexOf(v)>=0) assinarVipCtrl();
+}
 function assinar(){
   pararListeners();
   if(nivel==='admin'||nivel==='gerente'){
@@ -1238,12 +1275,6 @@ function assinar(){
     if(temFin()) unsubs.push(db.collection('voox_fin_pagar').limit(1500).onSnapshot(function(snap){
       PAGAR={}; snap.forEach(function(d){ PAGAR[d.id]=d.data(); }); renderPagar();
     }, function(err){ document.getElementById('page-pagar').innerHTML='<div class="card empty">Sem permissão para ler as contas a pagar ('+esc(err.code||err.message)+'). Confira as regras do Firestore.</div>'; }));
-    unsubs.push(db.collection('voox_pesquisa').where('data','>=',addDias(hojeISO(),-400)).limit(5000).onSnapshot(function(snap){
-      PESQ={}; snap.forEach(function(d){ PESQ[d.id]=d.data(); }); if(SATV==='tablet') renderSat();
-    }, function(err){ console.warn('pesquisa:', err.code||err.message); }));
-    unsubs.push(db.collection('voox_notas').where('nota','>=',0).limit(4000).onSnapshot(function(snap){
-      NOTAS={}; snap.forEach(function(d){ NOTAS[d.id]=d.data(); }); renderSat();
-    }, function(err){ document.getElementById('page-sat').innerHTML='<div class="card empty">Sem permissão para ler as notas ('+esc(err.code||err.message)+'). Confira as regras do Firestore.</div>'; }));
     unsubs.push(db.collection('voox_previsao').doc('agenda').onSnapshot(function(snap){ PREV=snap.exists?snap.data():null; if(viewAtual==='painel') renderPainel(); if(viewAtual==='hoje') renderHoje(); }, function(err){ console.warn('previsão:', err.code||err.message); }));
     unsubs.push(db.collection('voox_config').doc('metas').onSnapshot(function(snap){
       metas = snap.exists ? snap.data() : {}; renderAtual();
@@ -1292,19 +1323,6 @@ function assinar(){
   unsubs.push(db.collection('voox_posatend').where('data','>=',addDias(hojeISO(),-4)).limit(800).onSnapshot(function(snap){
     posat={}; snap.forEach(function(d){ posat[d.id]=d.data(); }); renderPos();
   }, function(err){ document.getElementById('page-pos').innerHTML='<div class="card empty">Sem permissão para ler o pós-atendimento ('+esc(err.code||err.message)+'). Confira as regras do Firestore.</div>'; }));
-  unsubs.push(db.collection('voox_reativ_lista').onSnapshot(function(snap){
-    var L=[], mt=null; snap.forEach(function(d){ if(d.id==='meta') mt=d.data(); else L=L.concat(d.data().c||[]); });
-    RLISTA={}; L.forEach(function(t){ var a=t.split('|'); RLISTA[a[0]]={nome:a[1], primeiro:a[2], cel:a[3], ult:a[4], n:+a[5]||0, servico:a[6], intervalo:+a[7]||0, prioridade:+a[8]||2, pri:a[9]||''}; });
-    RLMETA=mt; RLOK=true; mergeReativ();
-  }, function(err){ RLOK=true; mergeReativ(); toast('Reativação (lista): '+(err.code||err.message),'err'); }));
-  unsubs.push(db.collection('voox_reativacao').onSnapshot(function(snap){
-    RDOCS={};
-    snap.forEach(function(d){ RDOCS[d.id]=d.data(); });
-    mergeReativ();
-  }, function(err){
-    document.getElementById('r-lista').innerHTML='<div class="card empty">Sem permissão para ler a lista ('+esc(err.code||err.message)+').<br>Confira as regras do Firestore.</div>';
-    toast('Reativação: '+(err.code||err.message),'err');
-  }));
   unsubs.push(db.collection('voox_config').doc('mensagem').onSnapshot(function(snap){
     if(snap.exists && snap.data().texto) mensagem = snap.data().texto;
     if(snap.exists && snap.data().textoAniv) mensagemAniv = snap.data().textoAniv;
@@ -1525,6 +1543,7 @@ function nav(v){
   if(history.replaceState) history.replaceState(null,'', '#'+v);
   frescor();
   document.body.setAttribute('data-pg', v);
+  if(!DEMO && db && logado) garantirDados(v);
   if(v==='hoje') renderHoje();
   if(v==='painel') renderPainel();
   if(v==='vendas') renderVendas();
@@ -4066,7 +4085,7 @@ function salvarCupCfg(){
 function assinarCupons(){
   if(DEMO) return;
   unsubs.push(db.collection('voox_config').doc('cupom').onSnapshot(function(s){ if(s.exists) CUPCFG=Object.assign({desc:'20%', dias:30, anivDesc:'15%', anivDias:30}, s.data()); renderCupom(); }, function(){}));
-  unsubs.push(db.collection('voox_cupons').where('criadoEm','>=', addDias(hojeISO(),-183)).limit(4000).onSnapshot(function(snap){
+  unsubs.push(db.collection('voox_cupons').where('criadoEm','>=', addDias(hojeISO(),-120)).limit(4000).onSnapshot(function(snap){
     CUP={}; snap.forEach(function(d){ CUP[d.id]=d.data(); }); renderCupom(); if(viewAtual==='reativ') renderLista(); if(viewAtual==='aniv') renderAniv();
   }, function(err){ var el=document.getElementById('page-cupom'); if(el) el.innerHTML='<div class="card empty">Sem permissão para ler os códigos ('+esc(err.code||err.message)+'). Publique as regras novas do Firestore.</div>'; }));
 }
@@ -4236,7 +4255,6 @@ function assinarVip(){
   if(DEMO) return;
   unsubs.push(db.collection('voox_vip').doc('lista').onSnapshot(function(s){ setVip(s.exists?s.data():null); }, function(e){ VIP.erro=e.code||e.message; if(viewAtual==='vip') renderVip(); }));
   unsubs.push(db.collection('voox_config').doc('vip').onSnapshot(function(s){ if(s.exists) VIPCFG=Object.assign({pct:3, minVis:6, agradoCada:5, anivDesc:'25%'}, s.data()); if(viewAtual==='vip') renderVip(); }, function(){}));
-  unsubs.push(db.collection('voox_vip_ctrl').limit(2000).onSnapshot(function(s){ VIP.ctrl={}; s.forEach(function(d){ VIP.ctrl[d.id]=d.data(); }); if(viewAtual==='vip') renderVip(); }, function(){}));
   if(podePainel()){
     unsubs.push(db.collection('voox_vip').doc('estado').onSnapshot(function(s){ VIP.est=s.exists?s.data():null; if(viewAtual==='vip') renderVip(); }, function(){}));
     unsubs.push(db.collection('voox_vip').doc('ajustes').onSnapshot(function(s){ VIP.aj=Object.assign({incluir:{}, excluir:{}}, s.exists?s.data():{}); if(viewAtual==='vip') renderVip(); }, function(){}));
@@ -4558,6 +4576,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Por que algumas telas demoram um pouco na primeira vez?','Para economizar o limite diário do banco de dados, as listas grandes (Reativação, Satisfação, VIP) só carregam quando a tela é aberta. Na primeira vez pode levar 1 ou 2 segundos; depois fica guardado no navegador. Use uma aba só do painel e evite recarregar à toa.'],
      ['Equipe e família recebem promoção?','Não. Quem trabalha na casa fica fora de todas as campanhas: na rodada completa, o robô bloqueia sozinho a cliente que tem o mesmo celular de um usuário ativo do Zelo, ou "CASA VOOX" ou "CASA PAGA" no nome. Elas aparecem em "Quem pediu para não receber" como "Equipe da casa". Família e outros casos a gestão marca ali à mão, e dá para desfazer.'],
      ['Reativação pela API (gestão)','Na Reativação, aba A enviar, o quadro "Enviar pela API oficial" manda a mensagem pelo número da Meta, usando o modelo das clientes antigas. Escolha o período em "Sem vir há", o mínimo de visitas, quantas, o desconto e até quando o código vale. Cada cliente recebe o nome da profissional dela (ou de quem a substitui, se ela saiu). Quem já recebeu combo, mensagem de clientes antigas ou pediu SAIR fica de fora.'],
      ['Resultado das campanhas (só João)','No topo de Envios de hoje, só para o João: quantas clientes marcaram o combo, quantas receberam o combo e marcaram cabelo ou depilação pelo preço normal, e quantas clientes antigas voltaram (com cupom usado). Clique numa linha da tabela (Combo 1, Combo 2, Clientes antigas, Reativação) para abrir embaixo dela as clientes, com a data, o serviço agendado, com quem e a estimativa de valor (preço de tabela dos serviços, sem descontos). A coluna Estimativa soma cada campanha, e a última linha dá o total. A aba Atenção mostra o que a recepção precisa conferir, como combo incompleto ou os 3 serviços do combo lançados com preço normal. Atualiza nas rodadas do robô e no botão ↻ Atualizar agora.'],
@@ -5876,6 +5895,7 @@ function fichaCli(){
   return FICHA.nome ? cliLista.filter(function(c){ return c.n===FICHA.nome; })[0] : null;
 }
 function renderFicha(){
+  if(!DEMO) assinarSat();
   var box=document.getElementById('fi-painel'); if(!box || !FICHA.nome) return;
   var c=fichaCli(), hoje=hojeISO();
   var h='<div class="fi-topo"><div><div class="klabel" style="margin:0">Ficha da cliente</div><div class="fi-nome">'+esc(c?c.n:FICHA.nome)+'</div></div><button class="ibtn" onclick="fecharFicha()" title="Fechar (Esc)" style="font-size:16px">✕</button></div>';
@@ -6235,7 +6255,7 @@ function entrarComo(em, u){
   nivel=u.nivel; nome=u.nome||nomeProf(u.prof||'')||em; email=em; logado=true;
   USR={fin:u.fin!==false, ocultas:Array.isArray(u.ocultas)?u.ocultas:[], doc:u._doc?u:null};
   if(nivel==='prof'){ pararListeners(); assinarProf(u.slug||slugProf(u.prof)); }
-  else assinar();
+  else { assinar(); if(viewAtual) garantirDados(viewAtual); }
   if(u._doc) vigiarProprio(em, u);
   aplicarUI();
 }
@@ -7676,6 +7696,8 @@ if(DEMO){
 } else {
   firebase.initializeApp(firebaseConfig);
   auth=firebase.auth(); db=firebase.firestore();
+  // guarda os dados no navegador: ao recarregar, o Firestore só cobra o que mudou
+  try{ db.enablePersistence({synchronizeTabs:true}).catch(function(e){ console.warn('cache offline:', e.code||e.message); }); }catch(e){}
   auth.onAuthStateChanged(function(user){
     if(user){ loginGoogle_(user); return; }
     nivel='publico'; logado=false; pararListeners(); aplicarUI();
