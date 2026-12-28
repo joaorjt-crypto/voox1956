@@ -1385,7 +1385,12 @@ function mergeReativ(){
   var m={};
   Object.keys(RLISTA).forEach(function(id){
     var it=RLISTA[id], dc=RDOCS[id], c=Object.assign({}, dc||{}, it, {ativo:true});
-    if(dc && dc.voltou && !dc.descartado){ c.voltou=false; c.enviado=false; c._novoCiclo=true; c.ciclos=(dc.ciclos||0)+1; }
+    // Só começa um ciclo novo se ela voltou e sumiu de novo (veio depois de marcar e já passou do tempo),
+    // ou se marcou há mais de 45 dias e não apareceu. Quem marcou agora e ainda não veio fica em "Voltaram".
+    if(dc && dc.voltou && !dc.descartado){
+      var ve=String(dc.voltouEm||'').slice(0,10), ul=String(it.ult||'').slice(0,10), dv=diasDesde(ve);
+      if(!ve || ul>=ve || (dv!=null && dv>45)){ c.voltou=false; c.enviado=false; c._novoCiclo=true; c.ciclos=(dc.ciclos||0)+1; }
+    }
     m[id]=c;
   });
   Object.keys(RDOCS).forEach(function(id){ if(!m[id]) m[id]=Object.assign({}, RDOCS[id], {ativo:false}); });
@@ -4576,6 +4581,7 @@ function renderGuia(){
      ['A lista está vazia?','Confira o filtro de período ou de profissional no alto da tela.'],
      ['Cliente sem celular?','O botão de WhatsApp não aparece. Atualize o celular no cadastro do Zelo; no dia seguinte ele chega no painel.'],
      ['Não vejo uma tela?','Ela não está liberada para o seu usuário. Peça para a gestão em Configurações.'],
+     ['Uma cliente que marcou horário pela reativação volta para "A enviar"?','Não. Quando a cliente marca depois da mensagem, ela fica em "Voltaram" até vir. Ela só volta para "A enviar" (com a etiqueta "2ª vez na lista") se veio e depois parou de novo, ou se marcou há mais de 45 dias e não apareceu.'],
      ['Por que algumas telas demoram um pouco na primeira vez?','Para economizar o limite diário do banco de dados, as listas grandes (Reativação, Satisfação, VIP) só carregam quando a tela é aberta. Na primeira vez pode levar 1 ou 2 segundos; depois fica guardado no navegador. Use uma aba só do painel e evite recarregar à toa.'],
      ['Equipe e família recebem promoção?','Não. Quem trabalha na casa fica fora de todas as campanhas: na rodada completa, o robô bloqueia sozinho a cliente que tem o mesmo celular de um usuário ativo do Zelo, ou "CASA VOOX" ou "CASA PAGA" no nome. Elas aparecem em "Quem pediu para não receber" como "Equipe da casa". Família e outros casos a gestão marca ali à mão, e dá para desfazer.'],
      ['Reativação pela API (gestão)','Na Reativação, aba A enviar, o quadro "Enviar pela API oficial" manda a mensagem pelo número da Meta, usando o modelo das clientes antigas. Escolha o período em "Sem vir há", o mínimo de visitas, quantas, o desconto e até quando o código vale. Cada cliente recebe o nome da profissional dela (ou de quem a substitui, se ela saiu). Quem já recebeu combo, mensagem de clientes antigas ou pediu SAIR fica de fora.'],
