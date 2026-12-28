@@ -243,15 +243,58 @@
     .wa-fab{display:flex;position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:30;align-items:center;gap:8px;
       background:#25d366;color:#fff;text-decoration:none;font-weight:600;border-radius:999px;padding:13px 18px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
   }
+
+  /* ===== páginas internas: serviços e preços, bebidas, lista de espera ===== */
+  .pg{display:none}
+  body[data-view="servicos"] .pg-servicos, body[data-view="bebidas"] .pg-bebidas, body[data-view="espera"] .pg-espera{display:block}
+  body:not([data-view="inicio"]) main > :not(.pg){display:none}
+  body:not([data-view="inicio"]) .aviso{display:none}
+  .pg{padding:56px 0 80px;min-height:70vh}
+  .pg-servicos{background:var(--svc-bg)}
+  .pg-bebidas{background:var(--bg)}
+  .pg-espera{background:var(--surface)}
+  .voltar{display:inline-flex;align-items:center;gap:6px;margin-bottom:18px;color:var(--accent-deep);font-weight:600;text-decoration:none;font-size:.95rem}
+  .busca{display:flex;gap:10px;align-items:center;margin:0 0 18px}
+  .busca input{margin:0;background:#fff;border-color:var(--card-line)}
+  .cats{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;margin-bottom:8px;scrollbar-width:none}
+  .cats::-webkit-scrollbar{display:none}
+  .cats a{flex:none;text-decoration:none;border:1px solid var(--card-line);background:#fff;color:var(--card-ink);border-radius:999px;padding:8px 16px;font-size:.92rem;font-weight:500;white-space:nowrap}
+  .cats a:hover{background:var(--brown);color:#fdf6e9;border-color:var(--brown)}
+  .tab{background:#fff;border:1px solid var(--card-line);border-radius:16px;margin:0 0 16px;box-shadow:0 4px 14px rgba(62,40,27,.08);overflow:hidden;scroll-margin-top:120px}
+  .tab summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:18px 22px;font-family:var(--serif);font-size:1.4rem;color:var(--card-ink)}
+  .tab summary::-webkit-details-marker{display:none}
+  .tab summary .qt{font-family:var(--sans);font-size:.85rem;color:var(--card-muted);margin-left:auto}
+  .tab summary::after{content:"+";font-family:var(--sans);font-size:1.4rem;color:var(--accent-deep);width:22px;text-align:center}
+  .tab[open] summary::after{content:"–"}
+  .itens{border-top:1px solid var(--card-line)}
+  .it{display:flex;align-items:center;gap:14px;padding:13px 22px;border-bottom:1px solid #efe3d1;text-decoration:none;color:var(--card-ink)}
+  .it:last-child{border-bottom:none}
+  .it:hover{background:#fbf5ec}
+  .it .nm{flex:1;line-height:1.35}
+  .it .pr{font-weight:600;white-space:nowrap;color:var(--card-ink)}
+  .it .pr small{font-weight:400;color:var(--card-muted);font-size:.78rem;margin-right:3px}
+  .it .ag{flex:none;font-size:.85rem;font-weight:600;color:var(--accent-deep)}
+  .nota{color:var(--card-muted);font-size:.92rem;margin:18px 0 0}
+  .vazio{background:#fff;border-radius:16px;padding:22px;color:var(--card-muted);display:none}
+  @media(max-width:560px){ .it{padding:12px 16px;gap:10px} .it .ag{display:none} .tab summary{padding:16px 18px;font-size:1.22rem} }
+  .cardapio{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:820px){.cardapio{grid-template-columns:1fr}}
+  .cardapio .tab summary::after{content:none}
+  .selo{display:inline-block;font-size:.78rem;font-weight:600;letter-spacing:.04em;color:#2e1d12;background:var(--gold-soft);border-radius:999px;padding:3px 10px}
+  .ver-todos{display:flex;justify-content:center;margin-top:28px}
+  .ver-todos .btn{background:var(--brown);color:#fdf6e9;border-color:var(--brown)}
+  body[data-view="bebidas"] .wa-fab, body[data-view="espera"] .wa-fab{display:none!important}
+  .rodape-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
 </style>
 </head>
-<body>
+<body data-view="inicio">
 
 <header>
   <div class="bar">
     <a class="brand" href="#topo"><img src="logo-voox.jpg" alt="VOOX Estética 1956" /></a>
     <nav>
       <a href="#servicos">Serviços</a>
+      <a href="#/servicos">Preços</a>
       <a href="#trabalhos">Trabalhos</a>
       <a href="#noivas">Noivas</a>
       <a href="#espaco">O espaço</a>
@@ -291,6 +334,7 @@
       <h2>Tudo em um só lugar</h2>
       <p class="lead">Toque em “Agendar” e o WhatsApp da recepção abre com a mensagem pronta. É só enviar.</p>
       <div class="menu" id="menu"></div>
+      <div class="ver-todos"><a class="btn" href="#/servicos">Ver todos os serviços e preços</a></div>
     </div>
   </section>
 
@@ -419,6 +463,67 @@
       </form>
     </div>
   </section>
+
+  <section class="pg pg-servicos" id="pg-servicos">
+    <div class="wrap">
+      <a class="voltar" href="#topo">← Voltar ao início</a>
+      <p class="kicker" style="color:var(--accent-deep)">Tabela de serviços</p>
+      <h2 style="color:var(--card-ink)">Serviços e preços</h2>
+      <p class="lead" style="color:var(--card-muted);font-weight:400;margin-bottom:24px">Toque num serviço para agendar pelo WhatsApp. Onde aparece “a partir de”, o valor final depende do comprimento e do volume do cabelo.</p>
+      <div class="busca"><input id="busca" type="search" placeholder="Buscar serviço: escova, buço, gel, massagem…" aria-label="Buscar serviço" /></div>
+      <nav class="cats" id="cats" aria-label="Áreas"></nav>
+      <div id="tabela"></div>
+      <div class="vazio" id="vazio">Não achamos esse serviço. Chame a gente no <a href="https://wa.me/5551992740380" target="_blank" rel="noopener">WhatsApp</a> que a recepção te ajuda.</div>
+      <p class="nota">Valores sujeitos a alteração. Confirme com a recepção na hora de agendar.</p>
+    </div>
+  </section>
+
+  <section class="pg pg-bebidas" id="pg-bebidas">
+    <div class="wrap">
+      <a class="voltar" href="#topo">← Voltar ao início</a>
+      <p class="kicker">Enquanto você espera</p>
+      <h2>Cardápio de bebidas</h2>
+      <p class="lead" style="margin-bottom:28px"><span class="selo">Cortesia</span> Café expresso, café passado e chá são por nossa conta.</p>
+      <div class="cardapio">
+        <details class="tab" open><summary>Bebidas quentes</summary><div class="itens" id="beb-quentes"></div></details>
+        <details class="tab" open><summary>Bebidas frias</summary><div class="itens" id="beb-frias"></div></details>
+      </div>
+      <p class="nota">Peça para a recepção. Fechado aos domingos.</p>
+    </div>
+  </section>
+
+  <section class="pg pg-espera" id="pg-espera">
+    <div class="wrap book-grid">
+      <div>
+        <a class="voltar" href="#topo">← Voltar ao início</a>
+        <p class="kicker">Lista de espera</p>
+        <h2>Sem horário livre agora?</h2>
+        <p class="lead" style="margin-bottom:0">Deixe o serviço e o dia que você prefere. Assim que abrir uma vaga, a recepção te chama no WhatsApp.</p>
+        <ol class="steps">
+          <li><div><b>Diga o que você quer</b><span>O serviço e, se quiser, a profissional.</span></div></li>
+          <li><div><b>Escolha o dia e o período</b><span>Ou deixe em aberto, se qualquer dia servir.</span></div></li>
+          <li><div><b>A gente te avisa</b><span>Abriu vaga, a recepção manda mensagem pra você.</span></div></li>
+        </ol>
+      </div>
+      <form id="esperaForm" onsubmit="return false">
+        <div><label for="e-nome">Seu nome</label><input id="e-nome" type="text" placeholder="Como podemos te chamar?" autocomplete="name" /></div>
+        <div><label for="e-serv">Serviço desejado</label><input id="e-serv" type="text" list="lista-serv" placeholder="Ex.: escova, manicure, massagem…" /></div>
+        <datalist id="lista-serv"></datalist>
+        <div><label for="e-dia">Dia que você prefere <span style="text-transform:none">(opcional)</span></label><input id="e-dia" type="date" /></div>
+        <div><label>Período</label>
+          <div class="periodos" id="e-periodos">
+            <button type="button" data-p="qualquer horário" aria-pressed="true">Qualquer</button>
+            <button type="button" data-p="pela manhã" aria-pressed="false">Manhã</button>
+            <button type="button" data-p="à tarde" aria-pressed="false">Tarde</button>
+            <button type="button" data-p="no fim do dia" aria-pressed="false">Fim do dia</button>
+          </div></div>
+        <div><label for="e-obs">Observação <span style="text-transform:none">(opcional)</span></label><textarea id="e-obs" rows="2" placeholder="Ex.: prefiro com a mesma profissional de sempre"></textarea></div>
+        <div class="preview" aria-live="polite"><small>Sua mensagem</small><span id="e-prev"></span></div>
+        <div class="form-actions"><a class="btn" id="e-btn" href="https://wa.me/5551992740380" target="_blank" rel="noopener">Entrar na lista pelo WhatsApp</a></div>
+        <p class="hint">A mensagem vai para o WhatsApp da recepção, (51) 99274-0380. Não atendemos aos domingos.</p>
+      </form>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -429,6 +534,7 @@
         <p>Av. Wenceslau Escobar, 2320, loja 7 · Tristeza, Porto Alegre/RS<br>Atendimento das 8h às 20h</p>
       </div>
       <p><a href="https://www.instagram.com/voox_1956" target="_blank" rel="noopener">@voox_1956</a> · <a href="https://wa.me/5551992740380" target="_blank" rel="noopener">WhatsApp (51) 99274-0380</a> · <a href="#agendar">Agendar horário</a></p>
+      <p class="rodape-links"><a href="#/servicos">Serviços e preços</a> · <a href="#/bebidas">Cardápio de bebidas</a> · <a href="#/espera">Lista de espera</a></p>
     </div>
     <p class="proto"><a href="/painel">Área da equipe</a></p>
   </div>
@@ -546,6 +652,84 @@
   });
 
   atualizar();
+
+
+  // ===== tabela de serviços e preços =====
+  var CATS = [["cabelos","Cabelos"],["manicure","Manicure e pedicure"],["depilacoes","Depilação e sobrancelha"],["estetica-facial","Estética facial e maquiagem"],["estetica-corp","Estética corporal e massagens"],["podologia","Podologia"],["combos","Pacotes"]];
+  var TABELA = {"cabelos": [{"n": "Aplicação de Tintura/Tonalizante (Escovado)", "v": 268, "p": 1}, {"n": "Baby Liss", "v": 124.3, "p": 1}, {"n": "Barba", "v": 55}, {"n": "Barba Coloração", "v": 82.5}, {"n": "Coloração Masculina", "v": 120, "p": 1}, {"n": "Corte de Franja", "v": 27.5}, {"n": "Corte Infantil Feminino (até 12 anos)", "v": 135.3}, {"n": "Corte Infantil Masculino (até 12 anos)", "v": 77}, {"n": "Corte Masculino", "v": 99}, {"n": "Corte Feminino", "v": 201.3}, {"n": "Escova", "v": 95.3, "p": 1}, {"n": "Hidratação Collor Brilliance / Nutri Enrich", "v": 0}, {"n": "Hidratação Infantil", "v": 140}, {"n": "Mechas Feminina", "v": 330, "p": 1}, {"n": "Mechas Masculina", "v": 220, "p": 1}, {"n": "Penteado", "v": 209, "p": 1}, {"n": "Penteado Infantil", "v": 157.3, "p": 1}, {"n": "Progressiva Feminina", "v": 330, "p": 1}, {"n": "Progressiva Masculina", "v": 220, "p": 1}, {"n": "Retoque de Raiz", "v": 306.5, "p": 1}, {"n": "Selagem", "v": 330, "p": 1}, {"n": "Coloração Feminina (Escovado)", "v": 323, "p": 1}, {"n": "Tonalizante (Escovado)", "v": 345, "p": 1}], "manicure": [{"n": "Manicure", "v": 44}, {"n": "Pedicure", "v": 48}, {"n": "Alongamento em Fibra c/ Esmaltação em Gel", "v": 346.5}, {"n": "Alongamento em Fibra s/ Esmaltação em Gel", "v": 262.5}, {"n": "Banho de Gel c/ Esmaltação em Gel", "v": 190}, {"n": "Remoção em Gel ou Remoção de Blindagem", "v": 39}, {"n": "Esmaltação em Gel + Manicure Tradicional", "v": 126.5}, {"n": "Esmaltação em Gel + Pedicure Tradicional", "v": 138}, {"n": "Esmaltação em Gel + Manicure Tradicional", "v": 88}, {"n": "Esmaltação em Gel + Pedicure Tradicional", "v": 90}, {"n": "Banho de Gel (Manutenção)", "v": 85}, {"n": "Banho em Gel + Manicure Tradicional", "v": 143}, {"n": "Manutenção Alongamento em Gel + Esmaltação em Gel", "v": 192.5}, {"n": "Blindagem em Gel", "v": 121}, {"n": "Alongamento em Fibra c/ Manicure Tradicional", "v": 262.5}, {"n": "Retirada de Alongamento em Fibra", "v": 77}, {"n": "Retirada de Alongamento + Manicure Tradicional", "v": 121}, {"n": "Manicure Francesinha", "v": 49}, {"n": "Pedicure Francesinha", "v": 53}, {"n": "Pintura de Mãos", "v": 29.7}, {"n": "Pintura de Pés", "v": 34}, {"n": "Pintura de Mãos Francesinha", "v": 35.2}, {"n": "Pintura de Pés Francesinha", "v": 39}, {"n": "Plástica dos Pés", "v": 181.5}, {"n": "Unha Decorada (unidade)", "v": 13}, {"n": "Unhas Postiças: Somente Aplicação", "v": 65}, {"n": "Unhas Postiças: Colocação de Unidade", "v": 17.5}, {"n": "Unhas Postiças Completas", "v": 160}], "estetica-facial": [{"n": "Aplicação de Tintura (Sobrancelha)", "v": 71.5}, {"n": "Colocação de Cílios c/ Cílios", "v": 66}, {"n": "Curso de Auto Make", "v": 330}, {"n": "Extensão de Cílios Volume Brasileiro", "v": 255}, {"n": "Manutenção de Cílios Volume Brasileiro", "v": 137.5}, {"n": "Lash Lifting", "v": 180}, {"n": "Lash Lifting + Tinta", "v": 200}, {"n": "Maquiagem", "v": 220}, {"n": "Maquiagem Artística", "v": 220}, {"n": "Maquiagem Infantil (até 10 anos)", "v": 120}, {"n": "Make Realce", "v": 165}, {"n": "Make Realce c/ Cílios", "v": 190}, {"n": "Micro Blading", "v": 550}], "depilacoes": [{"n": "1/2 Perna", "v": 55}, {"n": "Axila", "v": 35}, {"n": "Depilação Completa", "v": 275}, {"n": "Depilação Costas", "v": 77}, {"n": "Depilação Coxa", "v": 66}, {"n": "Depilação Orelha", "v": 33}, {"n": "Depilação Queixo", "v": 33}, {"n": "Depilação Nariz", "v": 33}, {"n": "Depilação de Rosto", "v": 88}, {"n": "Depilação de Virilha", "v": 88}, {"n": "Sobrancelha", "v": 66}, {"n": "Depilação Perna Inteira", "v": 88}, {"n": "Tintura / Refectocil", "v": 71.5}, {"n": "Depilação Axila Masculina", "v": 33}, {"n": "Depilação Dedo das Mãos Masculina", "v": 33}, {"n": "Depilação Dedo dos Pés Masculina", "v": 33}, {"n": "Depilação Perna Inteira Masculina", "v": 130}, {"n": "Depilação de Virilha Masculina", "v": 132}, {"n": "Depilação Ante Braço Masculina", "v": 55}], "estetica-corp": [{"n": "Analgesia", "v": 150}, {"n": "Eletrolipolise", "v": 300}, {"n": "Esfoliação e Hidratação", "v": 140}, {"n": "Limpeza de Pele (Costas)", "v": 300}, {"n": "Massagem Relaxante Feminina", "v": 143}, {"n": "Massagem Terapêutica Feminina", "v": 154}, {"n": "Drenagem Linfática Feminina", "v": 143}, {"n": "Massagem Drenagem Facial Feminina", "v": 90}, {"n": "Massagem Modeladora Feminina", "v": 165}, {"n": "Massagem Bronzeadora Feminina", "v": 165}, {"n": "Massagem Express Masc/Fem", "v": 99}, {"n": "Massagem Facial Masc/Fem", "v": 90}, {"n": "Corrente Russa", "v": 143}, {"n": "Massagem Relaxante Masculina", "v": 176}, {"n": "Massagem Terapêutica Masculina", "v": 176}, {"n": "Massagem de Mãos Masc/Fem", "v": 99}, {"n": "Massagem Podal Masc/Fem", "v": 130}, {"n": "Massagem Eletrônica", "v": 150}, {"n": "Pedras Quentes", "v": 180}, {"n": "Jet Bronze", "v": 264}, {"n": "Radiofrequência", "v": 300}, {"n": "Peeling de Diamante", "v": 280}, {"n": "Peeling Estrias", "v": 300}, {"n": "Limpeza de Pele Facial", "v": 300}, {"n": "Tratamento Dermo Celular para Celulite", "v": 150}], "podologia": [{"n": "Podologia: Verrugas", "v": 160}, {"n": "Podologia: Calosidade", "v": 160}, {"n": "Unhas Encravadas", "v": 160}, {"n": "Podoprofilaxia", "v": 160}, {"n": "Reflexologia", "v": 160}, {"n": "Podologia: Rachaduras", "v": 160}, {"n": "Espiculoectomia (Granuloma)", "v": 160}, {"n": "Aplicação de Peeling Acetil", "v": 160}, {"n": "Reconstrução Ungueal", "v": 160}, {"n": "Reconstrução: Fungos", "v": 160}, {"n": "Tratamento Onicofose", "v": 160}, {"n": "Podologia: Laser (Sessão Promocional)", "v": 150}], "combos": [{"n": "Pacote Escova Curta: 04 serviços (seg. a qui.)", "v": 343}, {"n": "Pacote Escova Média: 04 serviços (seg. a qui.)", "v": 414}, {"n": "Pacote Escova Longa: 04 serviços (seg. a qui.)", "v": 463}, {"n": "Pacote Escova Extra Longa: 04 serviços (seg. a qui.)", "v": 609}, {"n": "Pacote Podologia Laser Promocional: 10 serviços", "v": 1300}, {"n": "Pacote Drenagem Feminina: 05 sessões", "v": 600}, {"n": "Pacote Relaxante Feminina: 05 sessões", "v": 600}, {"n": "Pacote Terapêutica Feminina: 05 sessões", "v": 731.5}, {"n": "Pacote Terapêutica Feminina: 10 sessões", "v": 1386}, {"n": "Pacote Eletrolipolise: 10 sessões", "v": 2700}, {"n": "Pacote Relaxante Masculina: 05 sessões", "v": 836}, {"n": "Pacote Relaxante Masculina: 10 sessões", "v": 1584}, {"n": "Pacote Terapêutica Masculina: 05 sessões", "v": 836}, {"n": "Pacote Terapêutica Masculina: 10 sessões", "v": 1584}]};
+  var WA = "https://wa.me/5551992740380?text=";
+  function brl(v){ return "R$ " + v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function esc(t){ return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+  function semAcento(t){ return t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+  (function montarTabela(){
+    var h="", c="";
+    CATS.forEach(function(k){
+      var L=TABELA[k[0]]||[];
+      c+='<a href="#/servicos/'+k[0]+'">'+k[1]+'</a>';
+      h+='<details class="tab" id="cat-'+k[0]+'"><summary>'+k[1]+'<span class="qt">'+L.length+(k[0]==="combos"?" pacotes":" serviços")+'</span></summary><div class="itens">';
+      L.forEach(function(it){
+        var pr = it.v>0 ? (it.p?'<small>a partir de</small>':'')+brl(it.v) : 'Consulte';
+        var msg = "Olá, Estética Voox! Quero agendar: "+it.n+". Quais horários vocês têm?";
+        h+='<a class="it" data-b="'+esc(semAcento(it.n+" "+k[1]))+'" href="'+WA+encodeURIComponent(msg)+'" target="_blank" rel="noopener"><span class="nm">'+esc(it.n)+'</span><span class="pr">'+pr+'</span><span class="ag">Agendar ↗</span></a>';
+      });
+      h+='</div></details>';
+    });
+    document.getElementById("tabela").innerHTML=h; document.getElementById("cats").innerHTML=c;
+    var dl=""; CATS.forEach(function(k){ (TABELA[k[0]]||[]).forEach(function(it){ dl+='<option value="'+esc(it.n)+'">'; }); });
+    document.getElementById("lista-serv").innerHTML=dl;
+  })();
+  document.getElementById("busca").addEventListener("input",function(){
+    var q=semAcento(this.value.trim()), achou=0;
+    document.querySelectorAll("#tabela .tab").forEach(function(t){
+      var n=0; t.querySelectorAll(".it").forEach(function(a){ var ok=!q || a.dataset.b.indexOf(q)>=0; a.style.display=ok?"":"none"; if(ok) n++; });
+      t.style.display=n?"":"none"; if(q) t.open=n>0; achou+=n; var qt=t.querySelector(".qt"); if(!qt.dataset.o) qt.dataset.o=qt.textContent; qt.textContent=q?(n+(n===1?" resultado":" resultados")):qt.dataset.o;
+    });
+    document.getElementById("vazio").style.display=achou?"none":"block";
+  });
+
+  // ===== cardápio de bebidas =====
+  var BEB = {
+    "beb-quentes": [["Café expresso forte",0],["Café passado",0],["Chá",0],["Café com leite",3.5],["Cappuccino",3.5],["Mocaccino",3.5],["Chocolate quente",3.5]],
+    "beb-frias": [["Água com ou sem gás",4],["Coca-Cola ou Coca-Cola Zero 350 ml",6],["Coca-Cola Zero Café 200 ml",4],["Fanta Laranja 220 ml",4],["Fanta Uva 350 ml",6],["Fanta Guaraná 350 ml",6],["Sprite Original 350 ml",6],["Schweppes Citrus 350 ml",6],["Schweppes Tônica 350 ml",6],["Chá Matte Leão Limão gelado",6],["Chá Matte Leão Limão Zero gelado",6],["Chá Matte Leão Pêssego gelado",6],["Ice Tea Limão 450 ml",6]]
+  };
+  Object.keys(BEB).forEach(function(id){
+    document.getElementById(id).innerHTML = BEB[id].map(function(b){ return '<div class="it"><span class="nm">'+b[0]+'</span><span class="pr">'+(b[1]?brl(b[1]):'<span class="selo">Cortesia</span>')+'</span></div>'; }).join("");
+  });
+
+  // ===== lista de espera (vai pelo WhatsApp da recepção) =====
+  var ePer="qualquer horário";
+  var eDia=document.getElementById("e-dia"); eDia.min=new Date().toISOString().slice(0,10);
+  function eMsg(){
+    var nome=document.getElementById("e-nome").value.trim(), serv=document.getElementById("e-serv").value.trim(), obs=document.getElementById("e-obs").value.trim();
+    var L=["Olá, Estética Voox! "+(nome?"Sou "+nome+" e quero":"Quero")+" entrar na lista de espera"+(serv?" para "+serv:"")+"."];
+    if(eDia.value){ var d=new Date(eDia.value+"T12:00:00"); L.push("Prefiro "+d.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})+", "+ePer+"."); }
+    else L.push("Pode ser qualquer dia, "+ePer+".");
+    if(obs) L.push(obs);
+    L.push("Se abrir uma vaga, me avisem por aqui. Obrigada!");
+    return L.join("\n");
+  }
+  function eAtualizar(){ var t=eMsg(); document.getElementById("e-prev").textContent=t; document.getElementById("e-btn").href=WA+encodeURIComponent(t); }
+  ["e-nome","e-serv","e-dia","e-obs"].forEach(function(id){ var el=document.getElementById(id); el.addEventListener("input",eAtualizar); el.addEventListener("change",eAtualizar); });
+  document.getElementById("e-periodos").addEventListener("click",function(e){ var b=e.target.closest("button[data-p]"); if(!b) return; ePer=b.dataset.p; this.querySelectorAll("button").forEach(function(x){ x.setAttribute("aria-pressed", x===b?"true":"false"); }); eAtualizar(); });
+  eAtualizar();
+
+  // ===== rotas: #/servicos, #/servicos/<área>, #/bebidas, #/espera (links antigos e QR codes) =====
+  var TITULOS={inicio:document.title, servicos:"Serviços e preços · Estética Voox 1956", bebidas:"Cardápio de bebidas · Estética Voox 1956", espera:"Lista de espera · Estética Voox 1956"};
+  function rota(){
+    var h=location.hash||"";
+    if(h.indexOf("#/")===0){
+      var p=h.slice(2).split("/"), v=p[0];
+      if(!TITULOS[v]||v==="inicio") v="inicio";
+      document.body.setAttribute("data-view",v); document.title=TITULOS[v];
+      if(v==="servicos" && p[1]){ var t=document.getElementById("cat-"+p[1]); if(t){ t.open=true; setTimeout(function(){ t.scrollIntoView({behavior:"smooth"}); },30); return; } }
+      window.scrollTo(0,0);
+    } else {
+      var era=document.body.getAttribute("data-view");
+      document.body.setAttribute("data-view","inicio"); document.title=TITULOS.inicio;
+      if(era!=="inicio" && h.length>1){ var el=document.querySelector(h); if(el) setTimeout(function(){ el.scrollIntoView(); },0); }
+    }
+  }
+  window.addEventListener("hashchange",rota); rota();
 
   // esconde o aviso depois da data
   var av = document.getElementById("aviso");
