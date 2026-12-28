@@ -1,9 +1,16 @@
-name: Robô Zelo rápido (a cada 15 min)
+name: Robô Zelo rápido (de hora em hora)
+
+# 28/12/2026: passou de 15 em 15 minutos para de hora em hora. O horário de
+# funcionamento é o mesmo de antes (8h às 20h de Brasília, segunda a sábado),
+# só mudou a frequência: 4 execuções por hora viraram 1, o que corta 75% do
+# consumo de minutos do GitHub.
+# O botão continua valendo: para atualizar na hora, use "Run workflow" na aba
+# Actions do repositório, sem esperar a próxima rodada.
 
 on:
   schedule:
-    # a cada 15 min, das 8h às 20h45 de Brasília (UTC-3), segunda a sábado
-    - cron: "4,19,34,49 11-23 * * 1-6"
+    # uma vez por hora, das 8h às 20h de Brasília (UTC-3), segunda a sábado
+    - cron: "4 11-23 * * 1-6"
   workflow_dispatch:
 
 concurrency:
